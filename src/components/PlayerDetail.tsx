@@ -4,6 +4,7 @@ import { clockwiseSeatOrder, sortBySeatOrder } from "../layout/order";
 import { LookPicker } from "./LookPicker";
 import { LookPreview } from "./LookPreview";
 import { RulesLookup } from "./RulesLookup";
+import { useRotatedScroll } from "../hooks/useRotatedScroll";
 import { playerColour, resolveLook } from "../layout/looks";
 import { textOn } from "../layout/colors";
 import type { CounterKey } from "../state/types";
@@ -67,6 +68,9 @@ export function PlayerDetail({
   // already turned to face this seat.
   const [lookup, setLookup] = useState<"keywords" | "cards" | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // Rotated panels only scroll with a sideways swipe natively; accept up/down too.
+  useRotatedScroll(bodyRef, rotation);
 
   const player = players.find((p) => p.id === playerId);
   // Opponents listed the way turns run, so the grid reads round the table.
@@ -140,7 +144,7 @@ export function PlayerDetail({
           </button>
         </div>
 
-        <div className="panel__body">
+        <div className="panel__body" ref={bodyRef}>
           {lookup ? (
             <RulesLookup mode={lookup} onBack={() => setLookup(null)} />
           ) : (
