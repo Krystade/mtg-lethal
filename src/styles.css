@@ -57,6 +57,25 @@ input {
   font-family: inherit;
 }
 
+/* ---------- overlay edges ---------- */
+/* Every overlay (panels, sheets, crash screen) keeps clear of the notch,
+   status bar and home indicator, plus a margin, whichever way it is turned.
+   --safe-* are separate so a check can simulate a phone's insets. */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --edge: 12px;
+  --edge-t: calc(var(--safe-t) + var(--edge));
+  --edge-r: calc(var(--safe-r) + var(--edge));
+  --edge-b: calc(var(--safe-b) + var(--edge));
+  --edge-l: calc(var(--safe-l) + var(--edge));
+  /* Room left on screen for an overlay's box. */
+  --avail-w: calc(100dvw - var(--edge-l) - var(--edge-r));
+  --avail-h: calc(100dvh - var(--edge-t) - var(--edge-b));
+}
+
 /* ---------- board ---------- */
 .app {
   position: fixed;
@@ -744,17 +763,20 @@ input {
   background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: flex-end;
+  justify-content: center;
+  /* Floats clear of the notch and home indicator on every side. */
+  padding: var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l);
 }
 
 .sheet {
-  width: 100%;
+  width: min(560px, 100%);
   background: #141416;
-  border-radius: 22px 22px 0 0;
-  padding: 10px 12px calc(env(safe-area-inset-bottom) + 14px);
+  border-radius: 22px;
+  padding: 10px 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 85vh;
+  max-height: min(85dvh, var(--avail-h));
   overflow: auto;
 }
 
@@ -872,12 +894,12 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l);
 }
 
 .panel {
   width: min(440px, 100%);
-  max-height: 90vh;
+  max-height: var(--avail-h);
   overflow: hidden;
   background: var(--panel);
   border-radius: 18px;
@@ -895,8 +917,8 @@ input {
    for width, and lay the content out in two dense columns so it fits without
    relying on a rotated-axis scroll. */
 .panel--rot {
-  width: min(680px, 84dvh); /* becomes on-screen height — dvh excludes the URL bar */
-  max-height: 96dvw; /* becomes on-screen width */
+  width: min(680px, var(--avail-h)); /* becomes on-screen height */
+  max-height: var(--avail-w); /* becomes on-screen width */
 }
 
 .panel--rot .panel__body {
@@ -2818,7 +2840,8 @@ input[type="text"] {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 28px;
+  padding: calc(var(--safe-t) + 28px) calc(var(--safe-r) + 28px) calc(var(--safe-b) + 28px)
+    calc(var(--safe-l) + 28px);
   background: var(--bg, #0b0b0d);
   color: #f2eff5;
   text-align: center;
