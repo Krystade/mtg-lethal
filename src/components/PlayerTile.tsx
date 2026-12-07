@@ -879,6 +879,8 @@ export function PlayerTile({
           gridColumn: `${placement.col} / span ${placement.colSpan}`,
         }),
     color: textOn(look.base),
+    // Which way the owner sits, for a tile background that has a down (Embers).
+    ...({ "--look-turn": `${placement.rotation}deg` } as Record<string, string>),
     ...look.vars,
   } as CSSProperties;
 

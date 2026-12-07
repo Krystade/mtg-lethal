@@ -121,8 +121,12 @@ describe("the contrast guarantee", () => {
 
   it("the exemption is used, and only where declared", () => {
     const exempt = LOOK_STYLES.filter((s) => resolveLook(lookId("blue", s.id), "#000").flashColours.length > 0);
-    expect(exempt.map((s) => s.id)).toEqual(["glitter"]);
-    expect(LOOK_STYLES.filter((s) => s.numberHole).map((s) => s.id)).toEqual(["glitter"]);
+    const holed = LOOK_STYLES.filter((s) => s.numberHole);
+    // Every style that cuts a hole paints through it, and no other style
+    // paints a clamp-exempt colour -- the list is pinned so a new hole is a
+    // deliberate decision, not a quiet escape from the clamp.
+    expect(exempt.map((s) => s.id)).toEqual(holed.map((s) => s.id));
+    expect(holed.map((s) => s.id)).toEqual(["glitter", "aurora", "embers"]);
   });
 
   it("actually discriminates — a light grey on white fails the same bar", () => {

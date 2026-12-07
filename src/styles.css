@@ -2477,6 +2477,219 @@ input[type="text"] {
   transform: translateX(var(--tear));
 }
 
+/* Aurora and Embers paint light far too bright for a white number, so like
+   Glitter their layers carry a hole over the life total. They are also
+   directional, and the hole is measured in screen space (LookLayers), so the
+   mask sits on the outer, unturned .tile__look -- never on the turned frame. */
+.look[data-style="aurora"] .tile__look,
+.look[data-style="embers"] .tile__look {
+  -webkit-mask-image: radial-gradient(
+    var(--hole-rx, 46%) var(--hole-ry, 26%) at var(--hole-x, 50%) var(--hole-y, 50%),
+    transparent 80%,
+    #000 100%
+  );
+  mask-image: radial-gradient(
+    var(--hole-rx, 46%) var(--hole-ry, 26%) at var(--hole-x, 50%) var(--hole-y, 50%),
+    transparent 80%,
+    #000 100%
+  );
+}
+
+/* A swatch has no life total to keep clear, and at swatch size the fallback
+   hole swallowed the curtains' hems and most of the sparks. */
+.stylechip__art:is([data-style="aurora"], [data-style="embers"]) .tile__look,
+.disclose__swatch:is([data-style="aurora"], [data-style="embers"]) .tile__look,
+.rost__swatch:is([data-style="aurora"], [data-style="embers"]) .tile__look {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Aurora: a night sky in the seat's colour with two curtains of light hanging
+   from the far edge. Each curtain is one baked image (looks.ts curtainDataUri)
+   with a crisp folded hem and fine striations fading upward -- the hard hem is
+   what keeps it an aurora and not a soft Drift. They sway sideways on
+   `translate` and breathe taller and shorter on `scale` from their top edge,
+   on mismatched 17s / 23s periods, so the pair never settles into a loop. */
+.look[data-style="aurora"] {
+  background: var(--look-night);
+}
+.look[data-style="aurora"] .tile__look-dir > span {
+  left: var(--at-x);
+  width: var(--at-w);
+  top: 0;
+  background-position: 0 0;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  transform-origin: 50% 0;
+}
+.look[data-style="aurora"] .tile__look-dir > span:nth-child(1) {
+  --at-x: 26%;
+  --at-w: 84%;
+  height: 60%;
+  background-image: var(--look-curtain-b);
+  opacity: 0.8;
+  animation:
+    lkAuroraSway calc(23s / var(--look-speed, 1)) ease-in-out calc(-7s / var(--look-speed, 1) + var(--aurora-at, 0s)) infinite alternate,
+    lkAuroraBreathe calc(17s / var(--look-speed, 1)) ease-in-out calc(-3s / var(--look-speed, 1) + var(--aurora-at, 0s)) infinite alternate;
+}
+.look[data-style="aurora"] .tile__look-dir > span:nth-child(2) {
+  --at-x: -10%;
+  --at-w: 86%;
+  height: 74%;
+  background-image: var(--look-curtain-a);
+  --sway: -1;
+  animation:
+    lkAuroraSway calc(17s / var(--look-speed, 1)) ease-in-out var(--aurora-at, 0s) infinite alternate,
+    lkAuroraBreathe calc(23s / var(--look-speed, 1)) ease-in-out calc(-11s / var(--look-speed, 1) + var(--aurora-at, 0s)) infinite alternate;
+}
+/* Each seat's sky is at its own point in the cycle. */
+.look[data-style="aurora"]:nth-child(4n + 2) { --aurora-at: calc(-5s / var(--look-speed, 1)); }
+.look[data-style="aurora"]:nth-child(4n + 3) { --aurora-at: calc(-10s / var(--look-speed, 1)); }
+.look[data-style="aurora"]:nth-child(4n + 4) { --aurora-at: calc(-15s / var(--look-speed, 1)); }
+@keyframes lkAuroraSway {
+  from { translate: calc(var(--sway, 1) * -7cqw) 0; }
+  to { translate: calc(var(--sway, 1) * 7cqw) 0; }
+}
+@keyframes lkAuroraBreathe {
+  from { scale: 1.04 0.86; }
+  to { scale: 0.98 1.1; }
+}
+/* Calm: both curtains hang still at full length. */
+.app--still .look[data-style="aurora"] .tile__look-dir > span:nth-child(n),
+.tile--out.look[data-style="aurora"] .tile__look-dir > span:nth-child(n) {
+  animation: none;
+  translate: none;
+  scale: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .look[data-style="aurora"] .tile__look-dir > span:nth-child(n) {
+    animation: none;
+    translate: none;
+    scale: none;
+  }
+}
+
+/* Embers: charcoal in the seat's colour, a bed of coals glowing along the
+   owner's edge, and six small sparks streaking up off it fast -- each rises
+   in 2-4s, slowing as it cools, swaying, flickering and dying well short of
+   the far edge. Fire, not Hearts: sparks are tiny, quick and bright where
+   hearts are big, slow and flat. The glow flickers on opacity and heaves on
+   scale from the bottom edge, on mismatched periods. */
+/* The tile itself carries the broad heat, turned to the owner's edge by
+   --look-turn (the seat's rotation, from PlayerTile): it is clamped, so it may
+   run behind the number, and it keeps that edge glowing where the hole clears
+   the bright layers away beside the number. */
+.look[data-style="embers"] {
+  background: linear-gradient(var(--look-turn, 0deg), var(--look-warm) 0%, var(--look-coal) 38%);
+}
+.look[data-style="embers"] .tile__look-dir > span:nth-child(1) {
+  left: -10%;
+  width: 120%;
+  top: auto;
+  bottom: 0;
+  height: 22%;
+  background:
+    var(--look-coals) 0 100% / auto 40% repeat-x,
+    linear-gradient(
+      to top,
+      var(--look-core) 0%,
+      var(--look-fire) 18%,
+      color-mix(in srgb, var(--look-fire) 40%, transparent) 50%,
+      transparent 100%
+    );
+  transform-origin: 50% 100%;
+  animation:
+    lkEmberGlow calc(2.9s / var(--look-speed, 1)) linear var(--ember-at, 0s) infinite,
+    lkEmberHeave calc(4.3s / var(--look-speed, 1)) ease-in-out var(--ember-at, 0s) infinite alternate;
+}
+.look[data-style="embers"] .tile__look-dir > span:nth-child(n + 2) {
+  top: 100%;
+  left: var(--x);
+  width: 16cqmin;
+  height: 26cqmin;
+  margin-left: -8cqmin;
+  /* Two sparks per layer, a big one and a small one well apart, so six
+     layers throw twelve. */
+  background:
+    var(--look-spark) 15% 0 / 8cqmin auto no-repeat,
+    var(--look-spark) 85% 100% / 5.6cqmin auto no-repeat;
+  opacity: 0;
+  animation:
+    lkSparkRise calc(var(--d) / var(--look-speed, 1)) cubic-bezier(0.3, 0.6, 0.5, 1) calc((var(--d) * var(--at) + var(--ember-at, 0s)) / var(--look-speed, 1)) infinite,
+    lkSparkSway calc(var(--sw) / var(--look-speed, 1)) ease-in-out calc(var(--sw) * var(--at) / var(--look-speed, 1)) infinite alternate;
+}
+.look[data-style="embers"] .tile__look-dir > span:nth-child(2) { --x: 14%; --d: 2.6s; --sw: 0.7s;  --at: -0.1;  --rise: 52cqh; --sx: 2cqw;   --rest: 30cqh; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(3) { --x: 31%; --d: 3.4s; --sw: 0.95s; --at: -0.62; --rise: 70cqh; --sx: 3cqw;   --rest: 16cqh; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(4) { --x: 47%; --d: 2.2s; --sw: 0.6s;  --at: -0.38; --rise: 40cqh; --sx: 1.6cqw; --rest: 22cqh; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(5) { --x: 60%; --d: 3.9s; --sw: 1.1s;  --at: -0.85; --rise: 78cqh; --sx: 3.4cqw; --rest: 40cqh; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(6) { --x: 76%; --d: 2.9s; --sw: 0.8s;  --at: -0.27; --rise: 60cqh; --sx: 2.4cqw; --rest: 12cqh; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(7) { --x: 89%; --d: 3.2s; --sw: 0.75s; --at: -0.5;  --rise: 46cqh; --sx: 2cqw;   --rest: 26cqh; }
+.look[data-style="embers"]:nth-child(3n + 2) { --ember-at: -1.3s; }
+.look[data-style="embers"]:nth-child(3n + 3) { --ember-at: -2.1s; }
+@keyframes lkSparkRise {
+  0% { transform: translateY(0) scale(1); opacity: 0; }
+  5% { opacity: 1; }
+  16% { opacity: 0.55; }
+  24% { opacity: 1; }
+  37% { opacity: 0.7; }
+  48% { opacity: 1; }
+  62% { opacity: 0.45; }
+  72% { opacity: 0.85; }
+  88%, 100% { opacity: 0; }
+  100% { transform: translateY(calc(-1 * var(--rise))) scale(0.4); }
+}
+@keyframes lkSparkSway {
+  from { translate: calc(-1 * var(--sx)) 0; }
+  to { translate: var(--sx) 0; }
+}
+@keyframes lkEmberGlow {
+  0%, 100% { opacity: 0.85; }
+  13% { opacity: 1; }
+  21% { opacity: 0.72; }
+  38% { opacity: 0.95; }
+  52% { opacity: 0.8; }
+  61% { opacity: 1; }
+  79% { opacity: 0.76; }
+}
+@keyframes lkEmberHeave {
+  from { scale: 1 0.88; }
+  to { scale: 1.03 1.08; }
+}
+/* Calm: the coals glow steady and four sparks hang low over them. */
+.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n) {
+  animation: none;
+  opacity: 0.9;
+  transform: translateY(calc(-1 * var(--rest, 0px))) scale(0.8);
+}
+.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(1) {
+  transform: none;
+}
+.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n + 6) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .look[data-style="embers"] .tile__look-dir > span:nth-child(n) {
+    animation: none;
+    opacity: 0.9;
+    transform: translateY(calc(-1 * var(--rest, 0px))) scale(0.8);
+  }
+  .look[data-style="embers"] .tile__look-dir > span:nth-child(1) {
+    transform: none;
+  }
+  .look[data-style="embers"] .tile__look-dir > span:nth-child(n + 6) {
+    display: none;
+  }
+}
+/* A knocked-out seat's fire is out: no sparks, the coals barely warm. */
+.tile--out.look[data-style="embers"] .tile__look-dir > span:nth-child(n) {
+  animation: none;
+  display: none;
+}
+.tile--out.look[data-style="embers"] .tile__look-dir > span:nth-child(1) {
+  display: block;
+  opacity: 0.3;
+}
+
 /* Motion governance: one class on the root freezes every look, and an
    eliminated seat never animates. Pausing rather than unmounting keeps
    resuming instant and avoids recomputing layout.

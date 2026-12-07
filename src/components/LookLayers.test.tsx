@@ -105,6 +105,18 @@ describe("LookLayers -- the number hole", () => {
     expect(h.y).toBe(180);
   });
 
+  // Aurora and Embers are directional AND holed: the layers turn inside the
+  // frame, but the hole is screen space, so it must land on the outer layer.
+  it.each(["blue-aurora", "blue-embers"])("writes %s's hole on the outer, unturned layer", (id) => {
+    const el = tile(id);
+    const h = numberHole(rects.tile, rects.text, 8);
+    expect(el.style.getPropertyValue("--hole-x")).toBe(`${h.x.toFixed(1)}px`);
+    expect(el.style.getPropertyValue("--hole-ry")).toBe(`${h.ry.toFixed(1)}px`);
+    const frame = el.querySelector(":scope > .tile__look-dir") as HTMLElement;
+    expect(frame).not.toBeNull();
+    expect(frame.style.getPropertyValue("--hole-x")).toBe("");
+  });
+
   it("writes no hole for a style without one, nor for a preview with no number", () => {
     expect(tile("blue-lava").style.getPropertyValue("--hole-x")).toBe("");
     expect(tile("blue-glitter", false).style.getPropertyValue("--hole-x")).toBe("");
