@@ -2276,11 +2276,13 @@ input[type="text"] {
   }
 }
 
-/* Fissure: dark cracked stone with light glowing through the cracks - lava on
-   red, ice on blue, rot on green, because the glow is the seat's own
-   highlight. One crack network, stretched once over the tile (cropped, never
-   tiled, so no seams). The glow is blurred inside its SVG and rasterised
-   once; only its opacity breathes. */
+/* Fissure: struck stone, cracked through. An impact off to one side, straight
+   radial cracks out of it and stepped rings between them, closing off shards
+   that each tilt to the light a little differently. Every crack is a dark gap
+   with a thin lit lip; only the deepest faults, round the impact, let a faint
+   glow of the seat's highlight seep out, and only that glow moves: a slow
+   breath, blurred inside its SVG and rasterised once. One break, stretched
+   once over the tile (cropped, never tiled, so no seams). */
 .look[data-style="fissure"] {
   background: var(--look-mottle) 0 0 / 260px 260px repeat, var(--look-stone);
 }
@@ -2300,14 +2302,14 @@ input[type="text"] {
 }
 .look[data-style="fissure"] .tile__look span:nth-child(2) {
   background-image: var(--look-glow);
-  animation: lkFissure calc(7s / var(--look-speed, 1)) ease-in-out infinite;
+  animation: lkFissure calc(9s / var(--look-speed, 1)) ease-in-out infinite;
 }
 /* Neighbouring seats breathe out of step, so the board does not pulse as one. */
 .look[data-style="fissure"]:nth-child(2n) .tile__look span:nth-child(2) { animation-delay: calc(-2.3s / var(--look-speed, 1)); }
 .look[data-style="fissure"]:nth-child(3n) .tile__look span:nth-child(2) { animation-delay: calc(-4.6s / var(--look-speed, 1)); }
 @keyframes lkFissure {
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 0.85; }
+  0%, 100% { opacity: 0.12; }
+  50% { opacity: 0.5; }
 }
 .app--still .look[data-style="fissure"] .tile__look span:nth-child(n),
 .tile--out.look[data-style="fissure"] .tile__look span:nth-child(2) {
@@ -2315,15 +2317,106 @@ input[type="text"] {
 }
 .app--still .look[data-style="fissure"] .tile__look span:nth-child(2),
 .tile--out.look[data-style="fissure"] .tile__look span:nth-child(2) {
-  opacity: 0.55;
+  opacity: 0.3;
 }
 @media (prefers-reduced-motion: reduce) {
   .look[data-style="fissure"] .tile__look span:nth-child(n) {
     animation: none;
   }
   .look[data-style="fissure"] .tile__look span:nth-child(2) {
+    opacity: 0.3;
+  }
+}
+
+/* Lightning: a dark storm in the seat's colour, and now and then a bolt.
+   Each bolt is baked whole into an SVG in looks.ts (lit cloud, blurred halo,
+   glow stroke, hot core), so a strike is only opacity: up in 40ms, a dip, a
+   re-strike, then a 0.65s afterglow. The second colour is the bolt's glow.
+
+   Directional, so a bolt comes down from the top of its owner's view. Two
+   bolts a seat, one with a re-strike and one without, plus a faint sky flash
+   timed to both. Seats show different bolts, some mirrored, and strike in
+   turn: every seat shares the 10s cycle, offset by a sixth of it, and bolt B
+   lands 5.8s after bolt A, so across six seats strikes are 0.8s or more
+   apart and no second holds more than three flashes. lookStyles.test.ts
+   reads these numbers back out of this file and checks that. */
+.look[data-style="lightning"] {
+  background: var(--look-clouds) 0 0 / 300px 300px repeat, var(--look-storm);
+}
+.look[data-style="lightning"] .tile__look-dir > span {
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: 50% 0;
+  opacity: 0;
+  animation: lkBoltA calc(10s / var(--look-speed, 1)) linear var(--bolt-at, 0s) infinite;
+}
+.look[data-style="lightning"] .tile__look-dir > span:nth-child(1) { background-image: var(--look-bolt-a); }
+.look[data-style="lightning"] .tile__look-dir > span:nth-child(2) {
+  background-image: var(--look-bolt-b);
+  animation-name: lkBoltB;
+}
+.look[data-style="lightning"] .tile__look-dir > span:nth-child(3) {
+  background: radial-gradient(130% 90% at 50% 0%, color-mix(in srgb, var(--look-hi) 40%, transparent), transparent 75%);
+  animation-name: lkSky;
+}
+.look[data-style="lightning"]:nth-child(2n) .tile__look-dir > span:nth-child(1) { background-image: var(--look-bolt-c); }
+.look[data-style="lightning"]:nth-child(2n) .tile__look-dir > span:nth-child(2) { background-image: var(--look-bolt-d); }
+.look[data-style="lightning"]:nth-child(3n + 2) .tile__look-dir > span:nth-child(-n + 2) { scale: -1 1; }
+.look[data-style="lightning"]:nth-child(6n + 2) { --bolt-at: calc(-1.667s / var(--look-speed, 1)); }
+.look[data-style="lightning"]:nth-child(6n + 3) { --bolt-at: calc(-3.333s / var(--look-speed, 1)); }
+.look[data-style="lightning"]:nth-child(6n + 4) { --bolt-at: calc(-5s / var(--look-speed, 1)); }
+.look[data-style="lightning"]:nth-child(6n + 5) { --bolt-at: calc(-6.667s / var(--look-speed, 1)); }
+.look[data-style="lightning"]:nth-child(6n + 6) { --bolt-at: calc(-8.333s / var(--look-speed, 1)); }
+@keyframes lkBoltA {
+  0%, 11.9% { opacity: 0; }
+  12.3% { opacity: 1; }
+  13.4% { opacity: 0.15; }
+  14.2% { opacity: 0.95; }
+  15.5% { opacity: 0.5; }
+  22%, 100% { opacity: 0; }
+}
+@keyframes lkBoltB {
+  0%, 69.9% { opacity: 0; }
+  70.3% { opacity: 1; }
+  72% { opacity: 0.4; }
+  78%, 100% { opacity: 0; }
+}
+@keyframes lkSky {
+  0%, 11.9% { opacity: 0; }
+  12.3% { opacity: 0.9; }
+  13.4% { opacity: 0.1; }
+  14.2% { opacity: 0.8; }
+  18%, 69.9% { opacity: 0; }
+  70.3% { opacity: 0.6; }
+  75%, 100% { opacity: 0; }
+}
+/* Calm: one bolt held faintly, so the look still reads as Lightning. */
+.app--still .look[data-style="lightning"] .tile__look-dir > span:nth-child(n),
+.tile--out.look[data-style="lightning"] .tile__look-dir > span:nth-child(n) {
+  animation: none;
+  opacity: 0;
+}
+.app--still .look[data-style="lightning"] .tile__look-dir > span:nth-child(1),
+.tile--out.look[data-style="lightning"] .tile__look-dir > span:nth-child(1) {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .look[data-style="lightning"] .tile__look-dir > span:nth-child(n) {
+    animation: none;
+    opacity: 0;
+  }
+  .look[data-style="lightning"] .tile__look-dir > span:nth-child(1) {
     opacity: 0.55;
   }
+}
+/* A swatch is a glance, and a storm idles dark most of the cycle: swatches
+   show the bolt struck. */
+.stylechip__art[data-style="lightning"] .tile__look-dir > span:nth-child(1),
+.disclose__swatch[data-style="lightning"] .tile__look-dir > span:nth-child(1),
+.rost__swatch[data-style="lightning"] .tile__look-dir > span:nth-child(1) {
+  animation: none;
+  opacity: 1;
 }
 
 /* Radiance: sharp sun rays from behind the life total. Hard wedges about 10deg

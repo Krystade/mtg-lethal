@@ -73,6 +73,8 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "hearts", name: "Hearts", animated: true, layers: 7, directional: true },
   { id: "foil", name: "Foil", animated: true, layers: 1 },
   { id: "fissure", name: "Fissure", animated: true, layers: 2 },
+  // Directional: a bolt comes down from the top of its owner's view.
+  { id: "lightning", name: "Lightning", animated: true, layers: 3, directional: true },
   { id: "radiance", name: "Radiance", animated: true, layers: 2 },
   // Directional: a tear runs along the owner's lines of text, like a bad
   // scanline. Unturned, on a side seat it tore across the number instead.
@@ -439,80 +441,243 @@ export function heartDataUri(colour: string): string {
   );
 }
 
-/** Fissure's network lives in a square of this many units, cropped to the tile. */
+type Pt = [number, number];
+
+/** A stroked path at one relative width, for drawing a network in width tiers. */
+export interface Tier {
+  d: string;
+  w: number;
+}
+
+const pt = ([x, y]: Pt) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+const polyline = (pts: Pt[]) => "M" + pts.map(pt).join("L");
+const strokes = (tiers: Tier[], colour: string, width: number) =>
+  tiers.map((t) => `<path d='${t.d}' stroke='${colour}' stroke-width='${(t.w * width).toFixed(2)}'/>`).join("");
+
+/** Fissure's fracture lives in a square of this many units, cropped to the tile. */
 const CRACK_BOX = 400;
 
 /**
- * A crack network: a few long fractures wandering in from the edges, each
- * shedding short branches. A random walk with a jittered heading that keeps
- * pulling back toward its course, so it zigzags like a fracture rather than
- * curling like a vein; seeded so every device draws the same stone.
+ * Struck glass: an impact off to one side, straight radial cracks out of it,
+ * and rings stepping across between neighbouring radials, each step bent once
+ * at a sharp angle. The cracks meet and close off shards, which are returned
+ * too so each can catch the light a little differently.
  *
- * Returned as width tiers -- each tier one path stroked at one relative width
- * -- because a fracture is widest where it entered and thins toward its tip.
- * A uniform stroke read as neon wire, not cracked stone.
+ * Width tiers: 0 is the radials nearest the impact, the deep faults the glow
+ * seeps from; the rings and the outer radials are finer. A few outer ring
+ * steps are left out, so neighbouring shards there read as one larger plate.
+ * Seeded, so every device draws the same break.
  */
-export function crackNetwork(seed: number): { d: string; w: number }[] {
+export function shatter(seed: number): { tiers: Tier[]; shards: { at: Pt[]; tone: number }[] } {
   const rand = seeded(seed);
-  const f = (n: number) => n.toFixed(1);
-  const TIERS = [1, 0.66, 0.4, 0.24];
-  const tiers = TIERS.map(() => "");
-  const walk = (x0: number, y0: number, heading: number, steps: number, len: number, from: number) => {
-    let x = x0;
-    let y = y0;
-    let a = heading;
-    for (let i = 0; i < steps; i++) {
-      a += (rand() - 0.5) * 1.15 + (heading - a) * 0.3;
-      const l = len * (0.5 + rand());
-      const nx = x + Math.cos(a) * l;
-      const ny = y + Math.sin(a) * l;
-      // Thins along its length: the first stretch at its own tier, the rest
-      // one or two tiers finer.
-      const tier = Math.min(TIERS.length - 1, from + Math.floor((i / steps) * 2.4));
-      tiers[tier] += `M${f(x)} ${f(y)}L${f(nx)} ${f(ny)}`;
-      x = nx;
-      y = ny;
-      if (from === 0 && i > 1 && rand() < 0.32) {
-        const turn = (rand() < 0.5 ? -1 : 1) * (0.55 + rand() * 0.6);
-        walk(x, y, a + turn, 3 + Math.floor(rand() * 4), len * 0.6, Math.min(TIERS.length - 1, tier + 1));
-      }
-    }
-  };
-  // Entry points round the edge, each aimed roughly across the stone.
   const B = CRACK_BOX;
-  const entries: [number, number, number][] = [
-    [0, B * 0.28, 0.25],
-    [B, B * 0.12, Math.PI - 0.5],
-    [B * 0.34, B, -Math.PI / 2 + 0.35],
-    [B, B * 0.78, Math.PI + 0.3],
-    [B * 0.12, 0, Math.PI / 2 - 0.2],
-  ];
-  for (const [x, y, h] of entries) walk(x, y, h, 15 + Math.floor(rand() * 6), 18, 0);
-  return TIERS.map((w, i) => ({ d: tiers[i], w })).filter((t) => t.d !== "");
+  const c: Pt = [B * 0.62, B * 0.25];
+  const N = 13;
+  const radii = [10, 26, 50, 84, 132, 196, 290, 420];
+  const tiers = ["", "", ""];
+  const seg = (a: Pt, b: Pt, tier: number) => (tiers[tier] += `M${pt(a)}L${pt(b)}`);
+  const angles = Array.from({ length: N }, (_, i) => ((i + 0.3 + rand() * 0.4) / N) * Math.PI * 2);
+  // P[i][k]: where radial i meets ring k. A radial kinks a little at each ring.
+  const P: Pt[][] = angles.map((a0) =>
+    radii.map((r, k) => {
+      const a = a0 + (k === 0 ? 0 : (rand() - 0.5) * 0.12);
+      const rr = r * (0.82 + rand() * 0.36);
+      return [c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr] as Pt;
+    }),
+  );
+  const shards: { at: Pt[]; tone: number }[] = [];
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N;
+    for (let k = 1; k < radii.length; k++) seg(P[i][k - 1], P[i][k], k < 4 ? 0 : 1);
+    let tone = 0;
+    let inner: Pt | null = null;
+    let innerMissing = false;
+    for (let k = 1; k < radii.length; k++) {
+      const a = P[i][k];
+      const b = P[j][k];
+      // The bend, pulled toward the impact: rings are stepped, never arcs.
+      const m: Pt = [
+        (a[0] + b[0]) / 2 + (c[0] - (a[0] + b[0]) / 2) * (0.04 + rand() * 0.1),
+        (a[1] + b[1]) / 2 + (c[1] - (a[1] + b[1]) / 2) * (0.04 + rand() * 0.1),
+      ];
+      const missing = k > 2 && rand() < 0.3;
+      if (!missing) {
+        seg(a, m, k < 3 ? 1 : 2);
+        seg(m, b, k < 3 ? 1 : 2);
+      }
+      // Past a missing step the shard is the same plate as the one inside it.
+      if (!innerMissing) tone = Math.floor(rand() * 3);
+      shards.push({ at: [P[i][k - 1], a, m, b, P[j][k - 1], ...(inner ? [inner] : [])], tone });
+      inner = m;
+      innerMissing = missing;
+    }
+  }
+  return { tiers: [1, 0.6, 0.34].map((w, i) => ({ d: tiers[i], w })), shards };
 }
 
-const CRACKS = crackNetwork(5);
+const SHATTER = shatter(5);
+
+/** Fissure's colours, every one inside the contrast clamp. */
+export interface FissureInks {
+  stone: string;
+  /** The crack itself: a dark gap. */
+  gap: string;
+  /** The thin lit edge along one lip of every crack. */
+  bevel: string;
+  glow: string;
+  /** Shards tilt: a shadowed one, a darker one, one catching a little light. */
+  tones: string[];
+}
+
+export function fissureInks(base: string, lo: string, hi: string): FissureInks {
+  const deep = stoneFor(base);
+  // Under white ink the stone is as deep as it goes; under black ink (gold)
+  // it stops a step short of the bar, so a crack can still be cut darker.
+  const stone = textOn(base) === "#ffffff" ? deep : withinInk(mixOklab(base, deep, 0.55), base);
+  return {
+    stone,
+    gap: withinInk(mixOklab(stone, "#000000", 0.6), base),
+    bevel: reachToward(stone, mixOklab(hi, "#ffffff", 0.55), base),
+    glow: hi,
+    tones: [
+      withinInk(mixOklab(stone, lo, 0.45), base),
+      withinInk(mixOklab(stone, "#000000", 0.18), base),
+      reachToward(stone, mixOklab(stone, hi, 0.22), base),
+    ],
+  };
+}
 
 /**
- * Fissure's two images. The cracks: a rim in the shadow colour with a thin
- * core of the glow colour, crisp. The glow: the same paths stroked wide in
- * the glow colour and blurred inside the SVG, so the blur is rasterised once
- * with the image -- never a live CSS filter -- and only its opacity moves.
+ * Fissure's two images. The break: shards in faintly different tones, then
+ * each crack as a dark gap with a thin lit edge on its lower-right lip (light
+ * from the top left falls on the far wall of a groove). The glow: only the
+ * deep faults, stroked wide and blurred inside the SVG so the blur is
+ * rasterised once with the image -- never a live CSS filter.
  */
-export function fissureDataUris(rim: string, glow: string): { cracks: string; glow: string } {
+export function fissureDataUris(inks: FissureInks): { cracks: string; glow: string } {
+  const key = ["fissure", inks.gap, inks.bevel, inks.glow, ...inks.tones].join("|");
+  const hit = baked.get(key);
+  if (hit) return JSON.parse(hit);
   const B = CRACK_BOX;
   const head = `<svg xmlns='http://www.w3.org/2000/svg' width='${B}' height='${B}' viewBox='0 0 ${B} ${B}'>`;
-  const g = `fill='none' stroke-linecap='round' stroke-linejoin='round'`;
-  const stroke = (colour: string, width: number) =>
-    CRACKS.map((t) => `<path d='${t.d}' stroke='${colour}' stroke-width='${(t.w * width).toFixed(2)}'/>`).join("");
-  const cracks = head + `<g ${g}>` + stroke(rim, 5) + stroke(glow, 1.7) + `</g></svg>`;
+  const g = `fill='none' stroke-linecap='round' stroke-linejoin='miter'`;
+  const { tiers, shards } = SHATTER;
+  const slabs = shards
+    .map((s) => `<path d='${polyline(s.at)}Z' fill='${inks.tones[s.tone]}' fill-opacity='0.5'/>`)
+    .join("");
+  const cracks =
+    head +
+    slabs +
+    `<g ${g}><g transform='translate(1.1 1.1)'>${strokes(tiers, inks.bevel, 2.2)}</g>${strokes(tiers, inks.gap, 3.6)}</g></svg>`;
   const halo =
     head +
-    `<filter id='b' x='-10%' y='-10%' width='120%' height='120%'><feGaussianBlur stdDeviation='5'/></filter>` +
-    `<g ${g} filter='url(#b)'>` +
-    stroke(glow, 9) +
-    `</g></svg>`;
-  return { cracks: svgUrl(cracks), glow: svgUrl(halo) };
+    `<filter id='b' x='-10%' y='-10%' width='120%' height='120%'><feGaussianBlur stdDeviation='4'/></filter>` +
+    `<g ${g} filter='url(#b)'>${strokes(tiers.slice(0, 1), inks.glow, 7)}</g></svg>`;
+  const art = { cracks: svgUrl(cracks), glow: svgUrl(halo) };
+  bake(key, JSON.stringify(art));
+  return art;
+}
+
+/** Lightning's bolts live in a box this many units wide and tall, cropped to the tile. */
+const BOLT_W = 400;
+const BOLT_H = 300;
+
+/**
+ * A jagged line by midpoint displacement: every pass splits each segment and
+ * kicks the new midpoint sideways in proportion to the segment's length, so
+ * the zigzag is self-similar -- big kinks along the run, small ones within.
+ */
+function jag(a: Pt, b: Pt, depth: number, rough: number, rand: () => number): Pt[] {
+  let pts: Pt[] = [a, b];
+  for (let d = 0; d < depth; d++) {
+    const next: Pt[] = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      const k = (rand() - 0.5) * rough;
+      next.push([(x0 + x1) / 2 - (y1 - y0) * k, (y0 + y1) / 2 + (x1 - x0) * k], pts[i]);
+    }
+    pts = next;
+  }
+  return pts;
+}
+
+/**
+ * One bolt: a jagged trunk from `from` to `to`, forking into branches that
+ * peel off at a slant and die out, and twigs off those. Width tiers: trunk,
+ * branch, twig.
+ */
+export function boltNetwork(seed: number, from: Pt, to: Pt, branches: number): Tier[] {
+  const rand = seeded(seed);
+  const tiers = ["", "", ""];
+  const L = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const trunk = jag(from, to, 6, 0.5, rand);
+  tiers[0] += polyline(trunk);
+  const fork = (pts: Pt[], tier: number, count: number, reach: number) => {
+    for (let i = 0; i < count; i++) {
+      const at = Math.floor(pts.length * (0.12 + rand() * 0.62));
+      const [x, y] = pts[at];
+      const [px, py] = pts[Math.min(pts.length - 1, at + 6)];
+      const a = Math.atan2(py - y, px - x) + (rand() < 0.5 ? -1 : 1) * (0.3 + rand() * 0.5);
+      const len = reach * (0.5 + rand() * 0.6);
+      const twig = jag([x, y], [x + Math.cos(a) * len, y + Math.sin(a) * len], 5, 0.6, rand);
+      tiers[tier] += polyline(twig);
+      if (tier === 1) fork(twig, 2, 1 + Math.floor(rand() * 2), len * 0.45);
+    }
+  };
+  fork(trunk, 1, branches, L * 0.34);
+  return [1, 0.55, 0.3].map((w, i) => ({ d: tiers[i], w }));
+}
+
+/**
+ * Four bolts, top to bottom of the box, each starting near the middle so the
+ * cloud it lights fits inside the box. A seat shows two of them (CSS picks
+ * which, and mirrors some), so neighbours do not strike the same shape.
+ */
+const BOLTS: { from: Pt; net: Tier[] }[] = (
+  [
+    [[190, -6], [245, 320]],
+    [[230, -6], [150, 305]],
+    [[165, -6], [230, 315]],
+    [[250, -6], [175, 310]],
+  ] as [Pt, Pt][]
+).map(([from, to], i) => ({ from, net: boltNetwork(31 + i * 7, from, to, 7) }));
+
+/**
+ * One bolt baked whole: the cloud it lights (a soft ellipse round where it
+ * leaves the cloud, kept inside the box so it never shows an edge), a wide
+ * halo blurred inside the SVG -- rasterised once, never a live filter -- a
+ * stroke in the glow colour, and a hot core. Only its opacity moves.
+ */
+export function boltDataUri(i: number, core: string, glow: string): string {
+  const key = ["bolt", i, core, glow].join("|");
+  const hit = baked.get(key);
+  if (hit) return hit;
+  const { from, net } = BOLTS[i];
+  const g = `fill='none' stroke-linecap='round' stroke-linejoin='round'`;
+  return bake(
+    key,
+    svgUrl(
+      `<svg xmlns='http://www.w3.org/2000/svg' width='${BOLT_W}' height='${BOLT_H}' viewBox='0 0 ${BOLT_W} ${BOLT_H}'>` +
+        `<defs><radialGradient id='s'><stop offset='0' stop-color='${glow}' stop-opacity='0.55'/>` +
+        `<stop offset='1' stop-color='${glow}' stop-opacity='0'/></radialGradient>` +
+        `<filter id='b' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='4.2'/></filter></defs>` +
+        `<ellipse cx='${from[0]}' cy='0' rx='150' ry='110' fill='url(#s)'/>` +
+        `<g ${g}><g filter='url(#b)' opacity='0.8'>${strokes(net, glow, 10)}</g>${strokes(net, glow, 3.4)}${strokes(net, core, 1.5)}</g></svg>`,
+    ),
+  );
+}
+
+/** Lightning's paint: the storm, its clouds and the bolt's core, all inside the clamp. */
+export function lightningInks(base: string, lo: string, hi: string): { storm: string; cloud: string; core: string } {
+  const storm = stoneFor(base);
+  return {
+    storm,
+    cloud: withinInk(mixOklab(storm, mixOklab(lo, hi, 0.5), 0.35), base),
+    // The brightest bolt the seat can afford: white on gold, as pale as the
+    // white number allows elsewhere -- against the dark storm it still reads hot.
+    core: reachToward(hi, "#ffffff", base),
+  };
 }
 
 /**
@@ -766,14 +931,24 @@ function build(
     extra.push(sheen);
   }
   if (style.id === "fissure") {
-    const stone = stoneFor(base);
-    const art = fissureDataUris(lo, hi);
-    vars["--look-stone"] = stone;
+    const inks = fissureInks(base, lo, hi);
+    const art = fissureDataUris(inks);
+    vars["--look-stone"] = inks.stone;
     // Soft mottling in the shadow colour, so the stone is not a flat fill.
     vars["--look-mottle"] = grainDataUri(lo, 0.5, 13, 260, { frequency: 0.03, octaves: 4, k: 1.3 });
     vars["--look-cracks"] = art.cracks;
     vars["--look-glow"] = art.glow;
-    extra.push(stone);
+    extra.push(inks.stone, inks.gap, inks.bevel, ...inks.tones);
+  }
+  if (style.id === "lightning") {
+    const inks = lightningInks(base, lo, hi);
+    vars["--look-storm"] = inks.storm;
+    // Big soft cloud banks, lit a little toward the bolt colour.
+    vars["--look-clouds"] = grainDataUri(inks.cloud, 0.45, 29, 300, { frequency: 0.011, octaves: 4, k: 1.5 });
+    (["a", "b", "c", "d"] as const).forEach((k, i) => {
+      vars[`--look-bolt-${k}`] = boltDataUri(i, inks.core, hi);
+    });
+    extra.push(inks.storm, inks.cloud, inks.core);
   }
   if (style.id === "radiance") {
     // Three quarters of the way to the accent: full white rays on gold were a
