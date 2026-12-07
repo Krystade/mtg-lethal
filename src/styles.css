@@ -1852,6 +1852,23 @@ input[type="text"] {
   background: var(--look-tartan) 0 0 / var(--look-sett) var(--look-sett) repeat, var(--look-base);
 }
 
+/* Halftone: a pop-art print. The shadow ink's dot screen grows from one
+   corner to the opposite one, and the highlight ink is a second screen at
+   another angle, a few units off register. One baked SVG, scaled uniformly to
+   cover the tile (its own preserveAspectRatio slices), so dots stay round. */
+.look[data-style="halftone"] {
+  background: var(--look-halftone) center / 100% 100% no-repeat, var(--look-base);
+}
+/* Scaled to a swatch the whole print, dots shrink below a pixel and read as
+   flat colour. A swatch shows a window onto the heavy corner at near tile
+   scale instead, so the dots are still dots. */
+.stylechip__art[data-style="halftone"],
+.disclose__swatch[data-style="halftone"],
+.rost__swatch[data-style="halftone"] {
+  background-size: 150px 150px, auto;
+  background-position: 78% 82%, 0 0;
+}
+
 /* --- animated ---
    Every style moves by translation, scale or noise. Nothing rotates: a
    rotating element has a fixed pivot the eye locks onto, which reads
@@ -2475,6 +2492,45 @@ input[type="text"] {
   animation: none;
   opacity: 1;
   transform: translateX(var(--tear));
+}
+
+/* Stained glass: panes of the seat's colours in dark leading, one baked SVG
+   stretched over the tile, and a broad soft shaft of light drifting slowly
+   back and forth across it. Only the shaft's transform moves. */
+.look[data-style="stained"] {
+  background: var(--look-glass) 0 0 / 100% 100% no-repeat, var(--look-base);
+}
+.look[data-style="stained"] .tile__look span {
+  top: 0;
+  bottom: 0;
+  left: -100%;
+  width: 300%;
+  background: linear-gradient(
+    110deg,
+    transparent 36%,
+    color-mix(in srgb, var(--look-sheen) 50%, transparent) 50%,
+    transparent 64%
+  );
+  transform: translateX(-30%);
+  animation: lkStained calc(17s / var(--look-speed, 1)) ease-in-out infinite alternate;
+}
+.look[data-style="stained"]:nth-child(2n) .tile__look span { animation-delay: calc(-6s / var(--look-speed, 1)); }
+.look[data-style="stained"]:nth-child(3n) .tile__look span { animation-delay: calc(-11s / var(--look-speed, 1)); }
+@keyframes lkStained {
+  from { transform: translateX(-30%); }
+  to { transform: translateX(30%); }
+}
+/* Calm: the shaft resting across one corner. */
+.app--still .look[data-style="stained"] .tile__look span:nth-child(n),
+.tile--out.look[data-style="stained"] .tile__look span:nth-child(n) {
+  animation: none;
+  transform: translateX(-18%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .look[data-style="stained"] .tile__look span:nth-child(n) {
+    animation: none;
+    transform: translateX(-18%);
+  }
 }
 
 /* Motion governance: one class on the root freezes every look, and an

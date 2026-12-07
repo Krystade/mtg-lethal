@@ -78,6 +78,8 @@ export const LOOK_STYLES: LookStyle[] = [
   // scanline. Unturned, on a side seat it tore across the number instead.
   { id: "glitch", name: "Glitch", animated: true, layers: 3, directional: true },
   { id: "tartan", name: "Tartan", animated: false, layers: 0 },
+  { id: "stained", name: "Stained glass", animated: true, layers: 1 },
+  { id: "halftone", name: "Halftone", animated: false, layers: 0 },
 ];
 
 /**
@@ -579,6 +581,165 @@ export function tartanDataUri(base: string, lo: string, hi: string): { uri: stri
   };
 }
 
+/** Stained glass's panes live in a box this many units across and down, stretched over the tile. */
+export const GLASS_BOX: [number, number] = [240, 400];
+
+/**
+ * A window's worth of glass panes: a Voronoi diagram of seeded points on a
+ * jittered grid, so panes come out irregular but evenly sized -- no slivers,
+ * no giant pane. Each cell is the box clipped by the perpendicular bisector
+ * to every other point (fine for a few dozen points, and computed once).
+ * `second` marks about a third of the panes, scattered, for the second colour.
+ */
+export function glassPanes(seed: number, cols: number, rows: number): { pts: [number, number][]; second: boolean; shade: number }[] {
+  const rand = seeded(seed);
+  const [W, H] = GLASS_BOX;
+  const sites: [number, number][] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      sites.push([((c + 0.15 + rand() * 0.7) * W) / cols, ((r + 0.15 + rand() * 0.7) * H) / rows]);
+    }
+  }
+  return sites.map(([sx, sy], i) => {
+    let poly: [number, number][] = [[0, 0], [W, 0], [W, H], [0, H]];
+    sites.forEach(([tx, ty], j) => {
+      if (j === i || poly.length === 0) return;
+      // Keep the half-plane nearer this site: (p - mid) . (t - s) <= 0.
+      const [nx, ny] = [tx - sx, ty - sy];
+      const [mx, my] = [(sx + tx) / 2, (sy + ty) / 2];
+      const side = (p: [number, number]) => (p[0] - mx) * nx + (p[1] - my) * ny;
+      const out: [number, number][] = [];
+      poly.forEach((p, k) => {
+        const q = poly[(k + 1) % poly.length];
+        const a = side(p);
+        const b = side(q);
+        if (a <= 0) out.push(p);
+        if ((a < 0 && b > 0) || (a > 0 && b < 0)) {
+          const t = a / (a - b);
+          out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+        }
+      });
+      poly = out;
+    });
+    return { pts: poly, second: rand() < 0.34, shade: rand() };
+  });
+}
+
+const PANES = glassPanes(7, 5, 9);
+
+/**
+ * Stained glass's paint. The panes are the seat's colour pushed richer, its
+ * shadow and the shade between; the second colour's panes are the highlight
+ * and a neighbour of it on the wheel -- never a blend of the two colours, nor
+ * a darkened highlight: across the wheel a blend goes to mud, and darkened
+ * yellow goes olive. `lo` must be the seat's OWN shadow, not the two-colour
+ * blend, for the same reason. Each pane also has a lit
+ * corner, reached toward white as far as the seat allows, so it reads as
+ * glass with light behind it rather than flat paint. The leading is reached
+ * toward near-black only as far as the life total allows: all the way under
+ * a white number; on gold it stops at a dark bronze the black number still
+ * reads against. Every one is clamped: panes and leading run behind the number.
+ */
+export function glassInks(
+  base: string,
+  lo: string,
+  hi: string,
+): { own: string[]; second: string[]; lit: Record<string, string>; leading: string; sheen: string } {
+  const rich = (c: string, deg = 0) => withinInk(rotateHue(c, deg, 0.14), base);
+  const own = [rich(base), lo, withinInk(mixOklab(base, lo, 0.5), base), rich(base, -12)];
+  const second = [rich(hi), rich(hi, -10)];
+  const lit: Record<string, string> = {};
+  for (const c of [...own, ...second]) lit[c] = mixOklab(c, reachToward(c, "#ffffff", base), 0.5);
+  return {
+    own,
+    second,
+    lit,
+    leading: reachToward(lo, mixOklab(lo, "#000000", 0.85), base),
+    sheen: reachToward(hi, "#ffffff", base),
+  };
+}
+
+/**
+ * The panes and their leading as one SVG, stretched over the tile (no repeat,
+ * no seams). Each pane is a gradient from its lit corner to its own colour,
+ * both ends inside the clamp; corners alternate so the light is not one flat
+ * direction across the window.
+ */
+export function glassDataUri(ink: { own: string[]; second: string[]; lit: Record<string, string>; leading: string }): {
+  uri: string;
+  colours: string[];
+} {
+  const { own, second, lit, leading } = ink;
+  const used = new Set<string>([leading]);
+  const f = (n: number) => n.toFixed(1);
+  let defs = "";
+  let body = "";
+  PANES.forEach((pane, i) => {
+    const set = pane.second ? second : own;
+    const fill = set[Math.floor(pane.shade * set.length)];
+    used.add(fill).add(lit[fill]);
+    const [x1, y1, x2, y2] = i % 2 ? [0, 0, 0.8, 1] : [1, 0, 0.2, 1];
+    defs += `<linearGradient id='p${i}' x1='${x1}' y1='${y1}' x2='${x2}' y2='${y2}'><stop offset='0' stop-color='${lit[fill]}'/><stop offset='0.7' stop-color='${fill}'/></linearGradient>`;
+    body += `<polygon points='${pane.pts.map(([x, y]) => `${f(x)} ${f(y)}`).join(" ")}' fill='url(#p${i})'/>`;
+  });
+  const key = ["glass", ...used].join("|");
+  const [W, H] = GLASS_BOX;
+  const uri =
+    baked.get(key) ??
+    bake(
+      key,
+      svgUrl(
+        `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}' preserveAspectRatio='none'>` +
+          `<defs>${defs}</defs><g stroke='${leading}' stroke-width='3' stroke-linejoin='round'>${body}</g>` +
+          `<rect width='${W}' height='${H}' fill='none' stroke='${leading}' stroke-width='5'/></svg>`,
+      ),
+    );
+  return { uri, colours: [...used] };
+}
+
+/**
+ * Halftone's screens: rows of dots on a square lattice turned to `angle`,
+ * each row one dashed stroke whose zero-length dashes and round caps draw a
+ * dot every `pitch` units. Pitch and every row and dot position are whole
+ * units in the lattice's own frame, so the screen is regular and nothing is
+ * resampled. Dot size grades along the lattice's own axis, row by row, from
+ * `r0` at one side of the box to `r1` at the other, so no dot is ever cut by
+ * a change of size.
+ */
+export function dotScreen(
+  colour: string,
+  { size, pitch, angle, r0, r1, dx = 0, dy = 0 }: { size: number; pitch: number; angle: number; r0: number; r1: number; dx?: number; dy?: number },
+): string {
+  const half = Math.ceil((size * Math.SQRT2) / 2 / pitch) * pitch;
+  const c = size / 2;
+  let rows = "";
+  for (let u = -half; u <= half; u += pitch) {
+    const t = (u + half) / (2 * half);
+    const r = r0 + (r1 - r0) * t;
+    if (r < 0.3) continue;
+    rows += `<path d='M${u} ${-half}V${half}' stroke-width='${(2 * r).toFixed(2)}'/>`;
+  }
+  return (
+    `<g transform='translate(${c + dx} ${c + dy}) rotate(${angle})' stroke='${colour}' ` +
+    `stroke-linecap='round' stroke-dasharray='0 ${pitch}' fill='none'>${rows}</g>`
+  );
+}
+
+/** One halftone print: the shadow screen, and the highlight's misregistered over it. */
+export function halftoneDataUri(base: string, lo: string, hi: string): string {
+  const key = ["halftone", base, lo, hi].join("|");
+  const hit = baked.get(key);
+  if (hit) return hit;
+  const S = 400;
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' width='${S}' height='${S}' viewBox='0 0 ${S} ${S}' preserveAspectRatio='xMidYMid slice'>` +
+    `<rect width='${S}' height='${S}' fill='${base}'/>` +
+    dotScreen(lo, { size: S, pitch: 14, angle: 45, r0: -3, r1: 9.5 }) +
+    dotScreen(hi, { size: S, pitch: 14, angle: 255, r0: -3, r1: 6, dx: 4, dy: 3 }) +
+    `</svg>`;
+  return bake(key, svgUrl(svg));
+}
+
 /**
  * A look id is `<colours>` or `<colours>-<style>`, where colours is one or two
  * tokens joined by `~`, each either a named hue or a #rrggbb literal.
@@ -787,6 +948,19 @@ function build(
     vars["--look-tartan"] = plaid.uri;
     vars["--look-sett"] = `${plaid.size}px`;
     extra.push(...plaid.colours);
+  }
+  if (style.id === "stained") {
+    const g = glassInks(base, own.lo, hi);
+    const glass = glassDataUri(g);
+    vars["--look-glass"] = glass.uri;
+    vars["--look-sheen"] = g.sheen;
+    extra.push(...glass.colours, g.sheen, own.lo);
+  }
+  if (style.id === "halftone") {
+    // Opaque dots in base, the seat's own shadow and the highlight, never
+    // blended. The own shadow, not the two-colour lo, which can be mud.
+    vars["--look-halftone"] = halftoneDataUri(base, own.lo, hi);
+    extra.push(own.lo);
   }
   const named = HUES.find((h) => h.base === base);
   return {

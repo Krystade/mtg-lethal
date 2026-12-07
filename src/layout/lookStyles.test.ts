@@ -10,6 +10,10 @@ import {
   HEART_ALPHA,
   accentFor,
   crackNetwork,
+  dotScreen,
+  GLASS_BOX,
+  glassInks,
+  glassPanes,
   facetDataUri,
   fissureDataUris,
   glintDataUri,
@@ -395,5 +399,100 @@ describe("fissure", () => {
     const glowW = Math.max(...[...svgOf(glow).matchAll(/stroke-width='([\d.]+)'/g)].map((m) => Number(m[1])));
     expect(glowW).toBeGreaterThan(widest(cracks, "#111111"));
     expect(widest(cracks, "#111111")).toBeGreaterThan(widest(cracks, "#eeeeee"));
+  });
+});
+
+describe("stained glass", () => {
+  const area = (pts: [number, number][]) =>
+    Math.abs(pts.reduce((s, [x, y], i) => s + x * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * y, 0)) / 2;
+
+  it("cuts the whole window into panes, with no gaps and no overlaps", () => {
+    const panes = glassPanes(7, 5, 9);
+    expect(panes).toHaveLength(45);
+    const [W, H] = GLASS_BOX;
+    const total = panes.reduce((s, p) => s + area(p.pts), 0);
+    expect(total).toBeCloseTo(W * H, 0);
+    // Evenly sized: no sliver and no giant pane.
+    for (const p of panes) {
+      expect(area(p.pts)).toBeGreaterThan((W * H) / 45 / 4);
+      expect(area(p.pts)).toBeLessThan(((W * H) / 45) * 3);
+    }
+  });
+
+  it("cuts the same panes every time, and gives about a third to the second colour", () => {
+    expect(glassPanes(7, 5, 9)).toEqual(glassPanes(7, 5, 9));
+    const second = glassPanes(7, 5, 9).filter((p) => p.second).length;
+    expect(second).toBeGreaterThanOrEqual(45 * 0.2);
+    expect(second).toBeLessThanOrEqual(45 * 0.5);
+  });
+
+  it("paints every pane, lit corner and the leading from paintedColours", () => {
+    for (const id of ["gold-stained", "blue-stained", "magenta~green-stained"]) {
+      const l = resolveLook(id, "#000");
+      const svg = svgOf(l.vars["--look-glass"]);
+      const used = [...svg.matchAll(/(?:stop-color|stroke)='(#[0-9a-f]{6})'/g)].map((m) => m[1]);
+      expect(used.length).toBeGreaterThan(45);
+      for (const c of used) expect(l.paintedColours).toContain(c);
+      expect(l.paintedColours).toContain(l.vars["--look-sheen"]);
+    }
+  });
+
+  it("darkens gold's leading only as far as the black number still reads; white-ink leading goes near-black", () => {
+    const gold = resolveLook("gold", "#000");
+    const goldLead = glassInks(gold.base, gold.vars["--look-lo"], gold.vars["--look-hi"]).leading;
+    expect(contrastRatio("#000000", goldLead)).toBeGreaterThanOrEqual(3.05);
+    expect(contrastRatio("#000000", goldLead)).toBeLessThan(3.6);
+    const blue = resolveLook("blue", "#000");
+    const blueLead = glassInks(blue.base, blue.vars["--look-lo"], blue.vars["--look-hi"]).leading;
+    expect(contrastRatio("#ffffff", blueLead)).toBeGreaterThan(12);
+  });
+
+  it("animates only the shaft's transform, and rests it when calm", () => {
+    const rule = css.match(/\.look\[data-style="stained"\] \.tile__look span \{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/animation: lkStained calc\(17s \/ var\(--look-speed, 1\)\)/);
+    const kf = css.match(/@keyframes lkStained \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(kf).toMatch(/transform: translateX/);
+    expect(kf).not.toMatch(/rotate|opacity|filter/);
+    expect(css).toMatch(/\.app--still \.look\[data-style="stained"\][^{]*,\s*\.tile--out\.look\[data-style="stained"\][^{]*\{\s*animation: none;/);
+  });
+});
+
+describe("halftone", () => {
+  it("is static, and prints only in base, the seat's own shadow and the highlight", () => {
+    for (const id of ["red-halftone", "gold-halftone", "magenta~green-halftone"]) {
+      const l = resolveLook(id, "#000");
+      expect(l.animated).toBe(false);
+      expect(l.layers).toBe(0);
+      const svg = svgOf(l.vars["--look-halftone"]);
+      const inks = new Set([...svg.matchAll(/(?:fill|stroke)='(#[0-9a-f]{6})'/gi)].map((m) => m[1]));
+      expect(inks.size).toBe(3);
+      for (const c of inks) expect(l.paintedColours).toContain(c);
+      expect(inks).toContain(l.base);
+      expect(inks).toContain(l.vars["--look-hi"]);
+    }
+  });
+
+  it("grades each screen's dots from one side to the other on a whole-unit lattice", () => {
+    const g = dotScreen("#123456", { size: 400, pitch: 14, angle: 45, r0: -3, r1: 9.5 });
+    expect(g).toContain("stroke-dasharray='0 14'");
+    const rows = [...g.matchAll(/d='M(-?\d+) (-?\d+)V(-?\d+)' stroke-width='([\d.]+)'/g)];
+    expect(rows.length).toBeGreaterThan(20);
+    for (const [, u, v0] of rows) {
+      expect(Math.abs(Number(u) % 14)).toBe(0);
+      expect(Math.abs(Number(v0) % 14)).toBe(0);
+    }
+    const widths = rows.map((m) => Number(m[4]));
+    for (let i = 1; i < widths.length; i++) expect(widths[i]).toBeGreaterThan(widths[i - 1]);
+    // The light side is clean: rows too small to print are left out entirely.
+    expect(widths[0]).toBeGreaterThanOrEqual(0.6);
+    expect(widths[widths.length - 1]).toBeCloseTo(19, 0);
+  });
+
+  it("sets the highlight's screen at another angle and off register", () => {
+    const svg = svgOf(resolveLook("blue-halftone", "#000").vars["--look-halftone"]);
+    const turns = [...svg.matchAll(/translate\(([\d.]+) ([\d.]+)\) rotate\((\d+)\)/g)];
+    expect(turns).toHaveLength(2);
+    expect(turns[0][3]).not.toBe(turns[1][3]);
+    expect(turns[0][1]).not.toBe(turns[1][1]);
   });
 });
