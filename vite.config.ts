@@ -72,5 +72,8 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // Agent worktrees live under .claude/ and carry their own copies of the
+    // tests; without this a plain `npm test` runs every branch at once.
+    include: ["src/**/*.{test,spec}.{ts,tsx}"],
   },
 });
