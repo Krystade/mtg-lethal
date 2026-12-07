@@ -82,6 +82,10 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "tartan", name: "Tartan", animated: false, layers: 0 },
   { id: "stained", name: "Stained glass", animated: true, layers: 1 },
   { id: "halftone", name: "Halftone", animated: false, layers: 0 },
+  // Both hang off the owner's edges (directional) and paint light too bright
+  // for the number, so their layers carry the hole (numberHole).
+  { id: "aurora", name: "Aurora", animated: true, layers: 2, directional: true, numberHole: true },
+  { id: "embers", name: "Embers", animated: true, layers: 7, directional: true, numberHole: true },
 ];
 
 /**
@@ -693,6 +697,164 @@ export function stoneFor(base: string): string {
   return reachToward(base, mixOklab(base, "#121212", 0.62), base);
 }
 
+/**
+ * A colour pushed to a vivid light: saturated, then lifted toward white. Only
+ * for flash colours -- painted where the number hole keeps them off the digits.
+ */
+function vividLight(colour: string, lift: number): string {
+  return mixOklab(rotateHue(colour, 0, 0.3), "#ffffff", lift);
+}
+
+/**
+ * Aurora's paint. The sky is the seat's colour pulled toward a deep night as
+ * far as the life total allows (inside the clamp, it is the ground behind the
+ * number). The curtains are light -- far too bright for a white number on
+ * most seats -- so they are flash colours, painted only in the masked layers.
+ * Curtain B is the seat's own hue turned a little round the wheel, or the
+ * second colour as far as the mix lets it in.
+ */
+export function auroraInks(
+  base: string,
+  second: string | undefined,
+  mixAmount: number,
+): { night: string; curtains: [string, string]; hems: [string, string]; crowns: [string, string] } {
+  // Turned a touch toward red as it darkens: a dark gold is olive, a dark
+  // amber is not.
+  const night = reachToward(base, mixOklab(rotateHue(base, -14), "#050814", 0.74), base);
+  const a = vividLight(base, 0.3);
+  const own = vividLight(rotateHue(base, 38), 0.3);
+  const b = second ? mixOklab(own, vividLight(second, 0.3), mixAmount) : own;
+  return {
+    night,
+    curtains: [a, b],
+    hems: [mixOklab(a, "#ffffff", 0.6), mixOklab(b, "#ffffff", 0.6)],
+    // A real aurora shifts hue up its height; the crown is the colour turned.
+    crowns: [rotateHue(a, -50, 0.1), rotateHue(b, -50, 0.1)],
+  };
+}
+
+/**
+ * One aurora curtain: a sheet of light hanging from the top of its box with a
+ * crisp, folded lower hem. Built from thin vertical rays that all end exactly
+ * on the hem curve and fade upward over seeded, uneven lengths -- which is
+ * both what makes the hem hard and what draws the fine striations. A slow
+ * brightness wave across the width reads as the pleats of the fold. The hem
+ * itself is a crisp bright line over a small glow blurred inside the SVG
+ * (rasterised once, never a live filter). Stretched to its box.
+ */
+export function curtainDataUri(colour: string, hem: string, crown: string, seed: number, hemAt: number): string {
+  const key = ["curtain", colour, hem, crown, seed, hemAt].join("|");
+  const hit = baked.get(key);
+  if (hit) return hit;
+  const W = 240;
+  const H = 300;
+  const rand = seeded(seed);
+  const f = (n: number) => n.toFixed(1);
+  const [p1, p2, p3] = [rand(), rand(), rand()].map((r) => r * Math.PI * 2);
+  const y = (x: number) =>
+    H * hemAt +
+    H * 0.1 * Math.sin((x / W) * Math.PI * 2 * 1.1 + p1) +
+    H * 0.045 * Math.sin((x / W) * Math.PI * 2 * 2.7 + p2);
+  // Ends taper, so the curtain reads as a sheet, not a band across the sky.
+  const end = (x: number) => Math.max(0, Math.min(1, x / (W * 0.18), (W - x) / (W * 0.18)));
+  // Pleats: where the sheet folds edge-on it is brighter.
+  const pleat = (x: number) => 0.45 + 0.55 * Math.abs(Math.sin((x / W) * Math.PI * 2 * 1.9 + p3)) ** 3;
+  let rays = "";
+  for (let x = 0; x < W; x += 1.3) {
+    const len = H * (0.34 + 0.36 * rand()) * (0.75 + 0.25 * pleat(x));
+    const o = (0.4 + 0.6 * rand()) * pleat(x) * end(x);
+    if (o < 0.02) continue;
+    rays += `<rect x='${f(x)}' y='${f(y(x) - len)}' width='1.8' height='${f(len)}' opacity='${o.toFixed(2)}'/>`;
+  }
+  let hemPath = "";
+  for (let x = 0; x <= W; x += 3) hemPath += `${x === 0 ? "M" : "L"}${f(x)} ${f(y(x))}`;
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}' preserveAspectRatio='none'>` +
+    `<defs><linearGradient id='r' x1='0' y1='0' x2='0' y2='1'>` +
+    `<stop offset='0' stop-color='${crown}' stop-opacity='0'/>` +
+    `<stop offset='0.4' stop-color='${crown}' stop-opacity='0.3'/>` +
+    `<stop offset='0.8' stop-color='${colour}' stop-opacity='0.6'/>` +
+    `<stop offset='0.97' stop-color='${hem}' stop-opacity='0.95'/>` +
+    `<stop offset='1' stop-color='${hem}'/></linearGradient>` +
+    `<linearGradient id='e' x1='0' y1='0' x2='1' y2='0'>` +
+    `<stop offset='0' stop-color='${hem}' stop-opacity='0'/><stop offset='0.2' stop-color='${hem}'/>` +
+    `<stop offset='0.8' stop-color='${hem}'/><stop offset='1' stop-color='${hem}' stop-opacity='0'/></linearGradient>` +
+    // Each ray maps the gradient onto its own box, so every one is brightest
+    // exactly at the hem. A sideways-only blur softens striations into silk.
+    `<filter id='s' x='-2%' y='0' width='104%' height='100%'><feGaussianBlur stdDeviation='0.9 0'/></filter>` +
+    `<filter id='b' x='-5%' y='-20%' width='110%' height='140%'><feGaussianBlur stdDeviation='2'/></filter></defs>` +
+    `<g fill='url(#r)' filter='url(#s)'>${rays}</g>` +
+    `<path d='${hemPath}' fill='none' stroke='${colour}' stroke-width='6' stroke-opacity='0.5' filter='url(#b)'/>` +
+    `<path d='${hemPath}' fill='none' stroke='url(#e)' stroke-width='1.4'/>` +
+    `</svg>`;
+  return bake(key, svgUrl(svg));
+}
+
+/**
+ * Embers' paint. The coal is the seat's colour pulled toward charcoal as far
+ * as the life total allows (clamped: it is the ground behind the number). The
+ * glow and the sparks are fire, far too bright to sit behind a white number,
+ * so they are flash colours painted only in the masked layers: the glow from
+ * the first colour, the sparks from the second as far as the mix lets it in.
+ */
+export function emberInks(
+  base: string,
+  second: string | undefined,
+  mixAmount: number,
+): { coal: string; warm: string; glow: string; core: string; spark: string } {
+  const coal = reachToward(base, mixOklab(base, "#0d0a09", 0.78), base);
+  const glow = vividLight(base, 0.08);
+  // The heat that may sit behind the number: as far toward the glow as the
+  // life total allows. Where the hole clears the bright glow away, this is
+  // what shows, so the number sits in a warm ember rather than a dark eye.
+  const warm = mixOklab(coal, reachToward(coal, glow, base), 0.9);
+  const core = mixOklab(glow, "#fff3d6", 0.62);
+  const own = mixOklab(vividLight(base, 0.2), "#fffbe6", 0.55);
+  const spark = second ? mixOklab(own, mixOklab(vividLight(second, 0.2), "#fffbe6", 0.4), mixAmount) : own;
+  return { coal, warm, glow, core, spark };
+}
+
+/**
+ * The bed of coals along the owner's edge: noise thresholded into glowing
+ * patches in the core colour, fading out upward through an SVG mask. Baked
+ * once, stretched to its strip; only the layer's opacity and scale move.
+ */
+export function coalBedDataUri(core: string, glow: string, coal: string, seed: number): string {
+  const [r, g, b] = channels(core);
+  const [cr, cg, cb] = channels(coal);
+  // One noise field read twice: its peaks are white-hot coal, its troughs
+  // the dark gaps between coals, over a bed of glow.
+  const noise = `<feTurbulence type='fractalNoise' baseFrequency='0.09 0.13' numOctaves='3' seed='${seed}' stitchTiles='stitch'/>`;
+  return svgUrl(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='40' viewBox='0 0 240 40'>` +
+      `<defs><linearGradient id='f' x1='0' y1='0' x2='0' y2='1'>` +
+      `<stop offset='0' stop-color='#fff' stop-opacity='0'/><stop offset='0.7' stop-color='#fff'/></linearGradient>` +
+      `<mask id='m'><rect width='240' height='40' fill='url(#f)'/></mask>` +
+      `<filter id='h' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>${noise}` +
+      `<feColorMatrix type='matrix' values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 10 0 0 0 -5.2'/></filter>` +
+      `<filter id='d' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>${noise}` +
+      `<feColorMatrix type='matrix' values='0 0 0 0 ${cr} 0 0 0 0 ${cg} 0 0 0 0 ${cb} -10 0 0 0 4.3'/></filter></defs>` +
+      `<g mask='url(#m)'><rect width='240' height='40' fill='${glow}'/>` +
+      `<rect width='240' height='40' filter='url(#h)'/><rect width='240' height='40' filter='url(#d)' opacity='0.85'/></g></svg>`,
+  );
+}
+
+/**
+ * One spark: a white-hot head with a short tail fading down behind it, in a
+ * soft halo blurred inside the SVG. Drawn upright, because a spark rises.
+ */
+export function sparkDataUri(colour: string): string {
+  return svgUrl(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='20' height='44' viewBox='0 0 20 44'>` +
+      `<defs><linearGradient id='t' x1='0' y1='0' x2='0' y2='1'>` +
+      `<stop offset='0' stop-color='${colour}'/><stop offset='1' stop-color='${colour}' stop-opacity='0'/></linearGradient>` +
+      `<filter id='b' x='-60%' y='-20%' width='220%' height='140%'><feGaussianBlur stdDeviation='2.4'/></filter></defs>` +
+      `<path d='M10 2C15 2 15.2 8 13.4 14L10 40 6.6 14C4.8 8 5 2 10 2Z' fill='${colour}' opacity='0.8' filter='url(#b)'/>` +
+      `<path d='M10 4C12.6 4 12.7 8 11.6 12L10 30 8.4 12C7.3 8 7.4 4 10 4Z' fill='url(#t)'/>` +
+      `<circle cx='10' cy='7.5' r='3' fill='#ffffff'/></svg>`,
+  );
+}
+
 type Thread = "base" | "lo" | "hi";
 
 /** Tartan's sett: the run of thread colours and widths (px) that repeats. */
@@ -1117,6 +1279,25 @@ function build(
     const ray = withinInk(mixOklab(base, accentFor(base, lo, hi), 0.75), base);
     vars["--look-ray"] = ray;
     extra.push(ray);
+  }
+  if (style.id === "aurora") {
+    const ink = auroraInks(base, colours[1], mixAmount);
+    vars["--look-night"] = ink.night;
+    vars["--look-curtain-a"] = curtainDataUri(ink.curtains[0], ink.hems[0], ink.crowns[0], 7, 0.84);
+    vars["--look-curtain-b"] = curtainDataUri(ink.curtains[1], ink.hems[1], ink.crowns[1], 19, 0.8);
+    extra.push(ink.night);
+    flash.push(...ink.curtains, ...ink.hems, ...ink.crowns);
+  }
+  if (style.id === "embers") {
+    const ink = emberInks(base, colours[1], mixAmount);
+    vars["--look-coal"] = ink.coal;
+    vars["--look-fire"] = ink.glow;
+    vars["--look-core"] = ink.core;
+    vars["--look-spark"] = sparkDataUri(ink.spark);
+    vars["--look-coals"] = coalBedDataUri(ink.core, ink.glow, ink.coal, 4);
+    vars["--look-warm"] = ink.warm;
+    extra.push(ink.coal, ink.warm);
+    flash.push(ink.glow, ink.core, ink.spark);
   }
   if (style.id === "tartan") {
     const plaid = tartanDataUri(base, lo, hi);
