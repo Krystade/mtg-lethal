@@ -9,9 +9,11 @@ const css = nodeFs.readFileSync(`${cwd}/src/styles.css`, "utf8");
 import {
   HEART_ALPHA,
   accentFor,
-  crackNetwork,
+  boltNetwork,
   facetDataUri,
-  fissureDataUris,
+  fissureInks,
+  lightningInks,
+  shatter,
   glintDataUri,
   glitterInks,
   grainDataUri,
@@ -355,45 +357,159 @@ describe("fissure", () => {
     },
   );
 
-  it("darkens gold only as far as its black number still reads", () => {
+  it("stops gold's stone short of the bar, so its cracks can still be cut darker", () => {
     const l = resolveLook("gold-fissure", "#000");
-    const stone = l.vars["--look-stone"];
+    const inks = fissureInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
     const ink = textOn(l.base);
     expect(ink).toBe("#0d0d0d");
-    // As dark as it can go, and no darker: right at the bar, not short of it.
-    expect(contrastRatio(ink, stone)).toBeGreaterThanOrEqual(3.05);
-    expect(contrastRatio(ink, stone)).toBeLessThan(3.4);
+    expect(inks.stone).toBe(l.vars["--look-stone"]);
+    // A darker gap has less contrast against the black number, and still clears the bar.
+    expect(contrastRatio(ink, inks.gap)).toBeLessThan(contrastRatio(ink, inks.stone) - 0.5);
+    expect(contrastRatio(ink, inks.gap)).toBeGreaterThanOrEqual(3.05);
   });
 
-  it("bakes the glow's blur into its own SVG and leaves the cracks crisp", () => {
+  it("paints every colour of the break, so the contrast sweep holds them", () => {
+    for (const hue of ["gold", "blue", "#20c0a0", "red~gold"]) {
+      const l = resolveLook(`${hue}-fissure`, "#000");
+      const inks = fissureInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
+      expect(l.paintedColours).toEqual(expect.arrayContaining([inks.stone, inks.gap, inks.bevel, ...inks.tones]));
+    }
+  });
+
+  it("breaks in straight segments only, the same way every time", () => {
+    const a = shatter(5);
+    expect(shatter(5)).toEqual(a);
+    expect(shatter(6)).not.toEqual(a);
+    for (const t of a.tiers) expect(t.d).toMatch(/^(M[\d. -]+L[\d. -]+)+$/);
+    for (let i = 1; i < a.tiers.length; i++) expect(a.tiers[i].w).toBeLessThan(a.tiers[i - 1].w);
+  });
+
+  it("closes the cracks round shards, and lets some neighbours merge into one plate", () => {
+    const { shards } = shatter(5);
+    expect(shards.length).toBe(13 * 7);
+    for (const s of shards) expect(s.at.length).toBeGreaterThanOrEqual(5);
+    // Where a ring step is missing, the shard beyond it keeps the inner shard's tone.
+    expect(new Set(shards.map((s) => s.tone))).toEqual(new Set([0, 1, 2]));
+  });
+
+  it("cuts each crack as a dark gap with a thin lit lip, crisp, and keeps the blur in the glow", () => {
     const l = resolveLook("blue-fissure", "#000");
-    const glow = svgOf(l.vars["--look-glow"]);
+    const inks = fissureInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
     const cracks = svgOf(l.vars["--look-cracks"]);
-    expect(glow).toContain("<feGaussianBlur");
-    expect(glow).toContain(`stroke='${l.vars["--look-hi"]}'`);
+    const glow = svgOf(l.vars["--look-glow"]);
     expect(cracks).not.toContain("<filter");
-    // A shadow rim with a core of the glow colour.
-    expect(cracks).toContain(`stroke='${l.vars["--look-lo"]}'`);
-    expect(cracks).toContain(`stroke='${l.vars["--look-hi"]}'`);
-  });
-
-  it("draws the same network on every call, thinning from trunk to tip", () => {
-    const a = crackNetwork(5);
-    expect(crackNetwork(5)).toEqual(a);
-    expect(crackNetwork(6)).not.toEqual(a);
-    expect(a.length).toBeGreaterThan(2);
-    for (let i = 1; i < a.length; i++) expect(a[i].w).toBeLessThan(a[i - 1].w);
-    expect(a[0].w).toBe(1);
-  });
-
-  it("strokes the glow wider than the crack it comes through", () => {
-    const { cracks, glow } = fissureDataUris("#111111", "#eeeeee");
+    expect(cracks).toMatch(new RegExp(`translate\\(1\\.1 1\\.1\\)'><path d='[^']+' stroke='${inks.bevel}'`));
     const widest = (svg: string, colour: string) =>
-      Math.max(
-        ...[...svgOf(svg).matchAll(new RegExp(`stroke='${colour}' stroke-width='([\\d.]+)'`, "g"))].map((m) => Number(m[1])),
-      );
-    const glowW = Math.max(...[...svgOf(glow).matchAll(/stroke-width='([\d.]+)'/g)].map((m) => Number(m[1])));
-    expect(glowW).toBeGreaterThan(widest(cracks, "#111111"));
-    expect(widest(cracks, "#111111")).toBeGreaterThan(widest(cracks, "#eeeeee"));
+      Math.max(...[...svg.matchAll(new RegExp(`stroke='${colour}' stroke-width='([\\d.]+)'`, "g"))].map((m) => Number(m[1])));
+    expect(widest(cracks, inks.gap)).toBeGreaterThan(widest(cracks, inks.bevel));
+    // Only the deepest faults glow: one tier, in the highlight, blurred inside its own SVG.
+    expect(glow).toContain("<feGaussianBlur");
+    expect(glow.match(/<path /g)).toHaveLength(1);
+    expect(glow).toContain(`stroke='${l.vars["--look-hi"]}'`);
+  });
+
+  it("breathes the glow slowly and faintly", () => {
+    const period = Number(css.match(/lkFissure calc\(([\d.]+)s/)?.[1]);
+    const body = css.match(/@keyframes lkFissure \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    const peak = Math.max(...[...body.matchAll(/opacity: ([\d.]+)/g)].map((m) => Number(m[1])));
+    expect(period).toBeGreaterThanOrEqual(8);
+    expect(peak).toBeLessThanOrEqual(0.5);
+  });
+});
+
+describe("lightning", () => {
+  it("strikes in the brightest bolt the seat can afford, over a storm it paints", () => {
+    for (const hue of ["gold", "blue", "magenta", "#20c0a0"]) {
+      const l = resolveLook(`${hue}-lightning`, "#000");
+      const inks = lightningInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
+      expect(inks.core).toBe(reachToward(l.vars["--look-hi"], "#ffffff", l.base));
+      expect(inks.storm).toBe(stoneFor(l.base));
+      expect(l.paintedColours).toEqual(expect.arrayContaining([inks.storm, inks.cloud, inks.core]));
+    }
+    expect(lightningInks("#E4B33D", "#000000", "#ffeeaa").core).toBe("#ffffff");
+  });
+
+  it("turns with its seat, so a bolt comes down from the top of its owner's view", () => {
+    const l = resolveLook("blue-lightning", "#000");
+    expect(l.directional).toBe(true);
+    expect(l.layers).toBe(3);
+  });
+
+  it("forks a jagged trunk into thinner branches and twigs, the same every time", () => {
+    const a = boltNetwork(3, [150, 0], [180, 300], 5);
+    expect(boltNetwork(3, [150, 0], [180, 300], 5)).toEqual(a);
+    expect(a.map((t) => t.w)).toEqual([1, 0.55, 0.3]);
+    for (const t of a) expect(t.d).not.toBe("");
+    // A trunk of 2^6 segments: jagged, not a straight line.
+    expect(a[0].d.split("L")).toHaveLength(65);
+  });
+
+  it("bakes four different bolts in the second colour, each with its blur inside", () => {
+    const l = resolveLook("blue~gold-lightning", "#000");
+    const bolts = ["a", "b", "c", "d"].map((k) => l.vars[`--look-bolt-${k}`]);
+    expect(new Set(bolts).size).toBe(4);
+    const inks = lightningInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
+    for (const b of bolts) {
+      const svg = svgOf(b);
+      expect(svg).toContain("<feGaussianBlur");
+      expect(svg).toContain(`stroke='${l.vars["--look-hi"]}'`);
+      expect(svg).toContain(`stroke='${inks.core}'`);
+      expect(css).toContain(`var(--look-bolt-${["a", "b", "c", "d"][bolts.indexOf(b)]})`);
+    }
+  });
+
+  // Photosensitivity rests on numbers in styles.css, read back out of it.
+  const keyframes = (name: string) => {
+    const body = css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
+    return [...body.matchAll(/([\d.%, ]+)\{ opacity: ([\d.]+); \}/g)]
+      .flatMap((m) => m[1].split(",").map((p) => ({ at: parseFloat(p) / 100, op: Number(m[2]) })))
+      .sort((a, b) => a.at - b.at);
+  };
+  /** A flash: opacity jumping to near full from below half. */
+  const onsets = (name: string) =>
+    keyframes(name)
+      .filter((s, i, all) => i > 0 && s.op >= 0.9 && all[i - 1].op < 0.5)
+      .map((s) => s.at);
+  const period = Number(css.match(/lkBoltA calc\(([\d.]+)s/)?.[1]);
+  const delays = [0, ...[2, 3, 4, 5, 6].map((k) =>
+    Number(css.match(new RegExp(`data-style="lightning"\\]:nth-child\\(6n \\+ ${k}\\) \\{ --bolt-at: calc\\(-([\\d.]+)s`))?.[1]),
+  )];
+
+  it("reads a 10s cycle, a re-strike on bolt A, one strike on B, and six seat offsets", () => {
+    expect(period).toBe(10);
+    expect(onsets("lkBoltA")).toHaveLength(2);
+    expect(onsets("lkBoltB")).toHaveLength(1);
+    expect(delays.every((d) => Number.isFinite(d))).toBe(true);
+    expect(new Set(delays).size).toBe(6);
+  });
+
+  it("never puts more than three flashes in any second across six seats", () => {
+    const flashes = delays
+      .flatMap((d) => [...onsets("lkBoltA"), ...onsets("lkBoltB")].map((at) => (((at * period - d) % period) + period) % period))
+      .sort((a, b) => a - b);
+    expect(flashes).toHaveLength(18);
+    for (const t of flashes) {
+      const inWindow = flashes.filter((u) => (((u - t) % period) + period) % period < 1);
+      expect(inWindow.length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("keeps long quiet gaps: each bolt is dark at least three quarters of its cycle", () => {
+    for (const name of ["lkBoltA", "lkBoltB"]) {
+      const lit = keyframes(name).filter((s) => s.op > 0);
+      expect(Math.max(...lit.map((s) => s.at)) - Math.min(...lit.map((s) => s.at))).toBeLessThan(0.25);
+    }
+  });
+
+  it("flashes the sky only with a bolt, never on its own", () => {
+    const strikes = [...onsets("lkBoltA"), ...onsets("lkBoltB")];
+    const sky = keyframes("lkSky").filter((s, i, all) => i > 0 && s.op > all[i - 1].op);
+    for (const s of sky) expect(strikes).toContain(s.at);
+  });
+
+  it("holds still under reduced motion", () => {
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.look\[data-style="lightning"\] \.tile__look-dir > span:nth-child\(n\) \{\s*animation: none;/,
+    );
   });
 });
