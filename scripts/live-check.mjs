@@ -62,6 +62,45 @@ check("4 tiles render at default", tiles === 4, `${tiles} tiles`);
 check("starting life 40", g0?.players?.[0]?.life === 40, `life=${g0?.players?.[0]?.life}`);
 check("state persists to localStorage", !!g0);
 
+// --- iOS 26 top edge --------------------------------------------------
+// iOS 26 frosts the top of the home-screen app unless WebKit's hit test at
+// the top centre, 4px down (ignoring pointer-events), lands on a fixed box at
+// least 0.9 x (width - 8px) wide and over 10px tall with an opaque background
+// colour and no backdrop-filter (index.html, rexdotsh/ios-pwa-top-blur).
+// .status-strip is that box; taps must still reach the tiles beneath it.
+phase = "top edge"; console.log("top edge");
+const topEdge = () =>
+  page.evaluate(() => {
+    const strip = document.querySelector(".status-strip");
+    if (!strip) return { ok: false, why: "no .status-strip" };
+    const st = document.createElement("style");
+    st.textContent = "*{pointer-events:auto !important}";
+    document.head.appendChild(st);
+    const hit = document.elementFromPoint(innerWidth / 2, 4);
+    st.remove();
+    const r = strip.getBoundingClientRect();
+    const cs = getComputedStyle(strip);
+    const bodyBg = getComputedStyle(document.body).backgroundColor;
+    const under = document.elementFromPoint(innerWidth * 0.25, 8);
+    const why = [];
+    if (hit !== strip) why.push(`top-centre hit ${hit?.className || hit?.tagName}`);
+    if (r.top !== 0 || r.width < 0.9 * (innerWidth - 8)) why.push(`box ${r.top},${r.width}`);
+    if (!(r.height > 10)) why.push(`height ${r.height}`);
+    if (cs.position !== "fixed") why.push(cs.position);
+    if (cs.backgroundColor !== bodyBg || bodyBg !== "rgb(0, 0, 0)") why.push(`bg ${cs.backgroundColor} vs ${bodyBg}`);
+    if ((cs.backgroundClip || cs.webkitBackgroundClip) !== "text") why.push("paints");
+    if (Number(cs.opacity) < 0.1 || cs.visibility !== "visible") why.push("hidden");
+    if ((cs.backdropFilter || cs.webkitBackdropFilter || "none") !== "none") why.push("backdrop");
+    if (cs.pointerEvents !== "none" || !under || under === strip) why.push("blocks taps");
+    return { ok: why.length === 0, why: why.join("; ") || `${r.width}x${r.height} ${cs.backgroundColor}` };
+  });
+const edgeIdle = await topEdge();
+check("top edge: invisible fixed strip wins WebKit's hit test, taps pass", edgeIdle.ok, edgeIdle.why);
+await openMenu();
+const edgeMenu = await topEdge();
+check("top edge: strip still wins with the menu sheet open", edgeMenu.ok, edgeMenu.why);
+await esc();
+
 // --- life -------------------------------------------------------------
 phase = "life"; console.log("life");
 await page.locator(".tile__adj--minus").first().click({ force: true });

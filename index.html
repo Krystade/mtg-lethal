@@ -9,18 +9,41 @@
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <!-- No apple-mobile-web-app-status-bar-style tag on purpose. Its translucent
-         value draws the page under the status bar, and
-         iOS 26 frosts the top ~92 px of the home-screen app over it (solid or
-         sticky headers don't stop it). Without the tag the page starts below
-         an opaque status bar coloured by theme-color (#000, the board colour)
-         and env(safe-area-inset-top) is 0 in portrait.
-         See github.com/rexdotsh/ios-pwa-top-blur. -->
+    <!-- iOS 26 frosts the top ~105pt of a home-screen app. Two things stop it
+         (github.com/rexdotsh/ios-pwa-top-blur, "WebKit's rules"):
+         1. No apple-mobile-web-app-status-bar-style tag on purpose: its
+            translucent value draws the page under the status bar, and then
+            nothing can remove the blur.
+         2. The .status-strip below. WebKit hides the blur only when a fixed
+            or sticky box sits at the top centre (hit-tested 4px down,
+            ignoring pointer-events), at least 90% of the width, over 10px
+            tall and not see-through; its background-color becomes the status
+            bar's colour. theme-color is never read for this. The player
+            tiles don't qualify, so the strip does: it declares the board's
+            black but paints nothing (background-clip: text, no text) and
+            lets every tap through. In the HTML so it's there on first paint.
+            src/statusStrip.test.ts and scripts/live-check.mjs fail without
+            it. -->
+    <style>
+      .status-strip {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 12px;
+        z-index: 2147483647;
+        pointer-events: none;
+        background-color: var(--bg, #000);
+        -webkit-background-clip: text;
+        background-clip: text;
+      }
+    </style>
     <meta name="apple-mobile-web-app-title" content="Lethal" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <title>Lethal</title>
   </head>
   <body>
+    <div class="status-strip" aria-hidden="true"></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
