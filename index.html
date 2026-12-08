@@ -9,7 +9,13 @@
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- No apple-mobile-web-app-status-bar-style tag on purpose. Its translucent
+         value draws the page under the status bar, and
+         iOS 26 frosts the top ~92 px of the home-screen app over it (solid or
+         sticky headers don't stop it). Without the tag the page starts below
+         an opaque status bar coloured by theme-color (#000, the board colour)
+         and env(safe-area-inset-top) is 0 in portrait.
+         See github.com/rexdotsh/ios-pwa-top-blur. -->
     <meta name="apple-mobile-web-app-title" content="Lethal" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <title>Lethal</title>

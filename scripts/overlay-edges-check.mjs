@@ -7,7 +7,9 @@ const BASE = process.argv[2] || "http://localhost:5191/mtg-lethal/";
 const SHOTS = process.argv[3];
 const EDGE = 12;
 const MODES = [
-  { name: "portrait", w: 375, h: 812, safe: { t: 50, r: 0, b: 34, l: 0 } },
+  // No status-bar-style tag (see index.html): the home-screen app starts below
+  // an opaque status bar, so portrait is 762 tall with no top inset.
+  { name: "portrait", w: 375, h: 762, safe: { t: 0, r: 0, b: 34, l: 0 } },
   { name: "landscape", w: 812, h: 375, safe: { t: 0, r: 50, b: 21, l: 50 } },
 ];
 const b = await webkit.launch();
