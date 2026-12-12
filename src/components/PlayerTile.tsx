@@ -17,7 +17,7 @@ import { resolveLook } from "../layout/looks";
 import { LookLayers } from "./LookLayers";
 import { useLifeFeedback } from "../hooks/useLifeFeedback";
 import { CounterSteppers } from "./CounterSteppers";
-import { Digits } from "./Digits";
+import { Digits, figureRange } from "./Digits";
 import { ArcadeTile } from "./ArcadeTile";
 import { HUB_REACH, junctionFor, type TileJunction } from "../layout/junction";
 import { boxOf, clampInPoly, clearSpot, discFaceSpot, faceFrame, hubDisc, type Box } from "../layout/polyPlace";
@@ -203,8 +203,7 @@ function hubFace(cell: PolyGeom, rotation: Rotation, content: HTMLElement): { x:
   let rmax = 9999;
   const lifeEl = content.querySelector<HTMLElement>(".tile__life");
   if (lifeEl && typeof document.createRange === "function") {
-    const range = document.createRange();
-    range.selectNodeContents(lifeEl);
+    const range = figureRange(lifeEl);
     const r = range.getBoundingClientRect?.();
     if (r && r.width > 0) {
       const cr = content.getBoundingClientRect();
@@ -294,8 +293,7 @@ function polySpots(
     return { x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad };
   };
   if (lifeEl && typeof document.createRange === "function") {
-    const range = document.createRange();
-    range.selectNodeContents(lifeEl);
+    const range = figureRange(lifeEl);
     const r = range.getBoundingClientRect?.();
     if (r && r.width > 0) blocks.push(local(r));
     lifeEl.querySelectorAll(".digit--ambiguous").forEach((d) => blocks.push(local(d.getBoundingClientRect(), 4)));
@@ -420,8 +418,7 @@ function gridPill(rotation: Rotation, content: HTMLElement): { x: number; y: num
   const lifeEl = content.querySelector<HTMLElement>(".tile__life");
   const lh = lifeEl ? lifeEl.offsetHeight : sh;
   if (lifeEl && typeof document.createRange === "function") {
-    const range = document.createRange();
-    range.selectNodeContents(lifeEl);
+    const range = figureRange(lifeEl);
     const r = range.getBoundingClientRect?.();
     if (r && r.width > 0) {
       // The digits' ink, not the font's line box: the box above and below
@@ -431,7 +428,7 @@ function gridPill(rotation: Rotation, content: HTMLElement): { x: number; y: num
       if (measureCtx) {
         const cs = getComputedStyle(lifeEl);
         measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-        const m = measureCtx.measureText(lifeEl.textContent ?? "");
+        const m = measureCtx.measureText(range.toString());
         const top = (m.fontBoundingBoxAscent ?? 0) - m.actualBoundingBoxAscent;
         const bot = (m.fontBoundingBoxDescent ?? 0) - m.actualBoundingBoxDescent;
         if (top > 0 && bot >= 0 && top + bot < b.h) {
@@ -441,6 +438,11 @@ function gridPill(rotation: Rotation, content: HTMLElement): { x: number; y: num
       }
       // A few px of air past the ink: touching still reads as "on the number".
       blocks.push({ x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 });
+      // Where the "+N" swing shows, under the number's right end (styles.css
+      // .tile__swing), kept free even when it is not showing so the timer
+      // never jumps when it appears: three of its figures, a third the size.
+      const fs = parseFloat(getComputedStyle(lifeEl).fontSize) || 0;
+      blocks.push({ x: b.x + b.w - 0.8 * fs, y: b.y + b.h, w: 0.8 * fs, h: 0.44 * fs });
     }
     lifeEl.querySelectorAll(".digit--ambiguous").forEach((d) => add(d, 4));
   }
@@ -533,10 +535,11 @@ function signShifts(content: HTMLElement): SignShift | null {
   let nx0 = Infinity;
   let nx1 = -Infinity;
   const lifeEl = content.querySelector<HTMLElement>(".tile__life");
-  if (lifeEl && measureCtx && lifeEl.textContent) {
+  const figures = lifeEl ? figureRange(lifeEl).toString() : "";
+  if (lifeEl && measureCtx && figures) {
     const ls = getComputedStyle(lifeEl);
     measureCtx.font = `${ls.fontWeight} ${ls.fontSize} ${ls.fontFamily}`;
-    const lm = measureCtx.measureText(lifeEl.textContent);
+    const lm = measureCtx.measureText(figures);
     const w = lm.width + 0.06 * (parseFloat(ls.fontSize) || 0) * lifeEl.querySelectorAll(".digit--ambiguous").length;
     const tx = lifeEl.offsetLeft + (lifeEl.offsetWidth - w) / 2;
     nx0 = tx - lm.actualBoundingBoxLeft;
@@ -605,6 +608,9 @@ const sameShift = (a: SignShift | null, b: SignShift | null) => a === b || (!!a 
  * and some air) and the ring gives way, down to TEN_FLOOR (the ink and a
  * hair). `em` is the glyph's font size, `zoneHalf` half the zone's height.
  */
+/** How long the "+N" beside the number stays after the last change. Was 2200 as a ringed chip. */
+export const SWING_MS = 1500;
+
 export const TEN_BUFFER = 0.8;
 export const TEN_MIN_PX = 22;
 export const TEN_ROOM = 0.8;
@@ -716,8 +722,9 @@ export function PlayerTile({
     fit: cell ? (p) => (contentRef.current ? fitInCell(cell, placement.rotation, contentRef.current, p) : null) : undefined,
   });
 
-  // Accumulating life swing: sums rapid taps, shows a "+3 / -5" chip, then
-  // fades and commits. Tapping the chip undoes the whole swing (mis-tap guard).
+  // Accumulating life swing: sums rapid changes into a plain "+3 / -5" beside
+  // the number until SWING_MS after the last one. Tapping it undoes the whole
+  // swing (mis-tap guard); a swing that nets to 0 shows nothing.
   const [swing, setSwing] = useState(0);
   const swingTimer = useRef<number | null>(null);
   // The life value we expect after our own edits — lets us (a) accumulate the
@@ -735,7 +742,7 @@ export function PlayerTile({
       expectedLife.current = after;
       setSwing((s) => s + (after - before)); // applied delta, not nominal
       if (swingTimer.current !== null) window.clearTimeout(swingTimer.current);
-      swingTimer.current = window.setTimeout(() => setSwing(0), 2200);
+      swingTimer.current = window.setTimeout(() => setSwing(0), SWING_MS);
     },
     [adjustLife, pid],
   );
@@ -809,6 +816,7 @@ export function PlayerTile({
 
   const minus = useHoldRepeat(bumpLife, (e) => -lifeStep(e, placement.rotation));
   const plus = useHoldRepeat(bumpLife, (e) => lifeStep(e, placement.rotation));
+  const pressed = minus.held ? "minus" : plus.held ? "plus" : null;
 
   // Derived before the early return below so the hook call order stays stable
   // (a tile can briefly render without its player while a pod is resized).
@@ -912,11 +920,13 @@ export function PlayerTile({
         onPointerLeave={cancelLongPress}
         onPointerCancel={cancelLongPress}
       >
+        {/* Shades the half being pressed; drawing only, the zones keep their own size. */}
+        {pressed && <div className={`tile__press tile__press--${pressed}`} aria-hidden="true" />}
         <button
           className="tile__adj tile__adj--minus"
           aria-label={`${player.name} decrease life`}
           style={signShift?.zone[0] ? { width: signShift.zone[0] } : undefined}
-          {...minus}
+          {...minus.handlers}
         >
           <span className="tile__sign" style={signStyle(signShift?.shift[0], tenAt)}>–</span>
           <SignHitBox hit={signShift?.hit[0]} side="left" />
@@ -925,7 +935,7 @@ export function PlayerTile({
           className="tile__adj tile__adj--plus"
           aria-label={`${player.name} increase life`}
           style={signShift?.zone[1] ? { width: signShift.zone[1] } : undefined}
-          {...plus}
+          {...plus.handlers}
         >
           <span className="tile__sign" style={signStyle(signShift?.shift[1], tenAt)}>+</span>
           <SignHitBox hit={signShift?.hit[1]} side="right" />
@@ -933,25 +943,25 @@ export function PlayerTile({
 
         <div
           className={`tile__life${lowLife ? " tile__life--low" : ""}`}
+          data-len={String(player.life).length}
           aria-live="polite"
           aria-atomic="true"
           aria-label={`${player.name} life ${player.life}`}
         >
-          <Digits value={player.life} />
+          {/* The swing hangs off the number's own box, so it sits beside it at any size. */}
+          <span className="tile__num">
+            <Digits value={player.life} />
+            {swing !== 0 && (
+              <button
+                className="tile__swing"
+                onClick={undoSwing}
+                aria-label={`undo life change ${swing > 0 ? "+" : ""}${swing}`}
+              >
+                {swing > 0 ? `+${swing}` : swing}
+              </button>
+            )}
+          </span>
         </div>
-
-        {swing !== 0 && (
-          <button
-            className={`tile__swing${
-              swing > 0 ? " tile__swing--up" : " tile__swing--down"
-            }`}
-            onClick={undoSwing}
-            aria-label={`undo life change ${swing > 0 ? "+" : ""}${swing}`}
-          >
-            {swing > 0 ? `+${swing}` : swing}
-            <span className="tile__swing-undo">↺</span>
-          </button>
-        )}
 
         {winnerId === pid && !player.eliminated && !lethal && (
           <div className="tile__winner">

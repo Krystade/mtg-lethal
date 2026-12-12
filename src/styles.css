@@ -208,8 +208,11 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* 1.5x the old 38cqmin; three and four characters (120, -10, -100) step
+     down so they stay between the + and − glyphs (data-len, PlayerTile). */
+  --life-fs: clamp(3rem, 57cqmin, 16rem);
   font-size: min(
-    clamp(3rem, 38cqmin, 16rem),
+    var(--life-fs),
     calc((var(--lh, 100cqh) - var(--tcount-h, 0px)) * 0.62)
   );
   font-weight: 800;
@@ -219,14 +222,48 @@ input {
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
+.tile__life[data-len="3"] {
+  --life-fs: clamp(3rem, 42cqmin, 16rem);
+}
+.tile__life[data-len="4"] {
+  --life-fs: clamp(3rem, 33cqmin, 16rem);
+}
+
+/* The figures' own box: the swing hangs off its right edge. */
+.tile__num {
+  position: relative;
+}
+
 /* Low-life (<=5): a table-readable danger glow that works over any tile color. */
 .tile__life--low {
   text-shadow: 0 0 16px rgba(255, 35, 35, 0.95), 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
+/* DEAD and WINS sit just above the number's ink, as its seat reads it: the
+   two-figure size's cap top (its centre less 0.34em) less the badge's 26px
+   and 6px of air, never closer than 4px to the edge. A 3- or 4-figure total
+   is smaller, so it only gets more air. */
+.tile__skull,
+.tile__winner {
+  --badge-top: max(
+    4px,
+    calc(
+      (var(--lh, 100cqh) - var(--tcount-h, 0px)) / 2 -
+        0.34 *
+        min(
+          clamp(3rem, 57cqmin, 16rem),
+          calc((var(--lh, 100cqh) - var(--tcount-h, 0px)) * 0.62)
+        ) -
+        32px
+    )
+  );
+}
+
 .tile__skull {
   position: absolute;
-  top: 13%;
+  top: var(--badge-top);
+  height: 26px;
+  box-sizing: border-box;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
@@ -235,7 +272,7 @@ input {
   gap: 5px;
   border: none;
   border-radius: 999px;
-  padding: 5px 12px;
+  padding: 0 12px;
   background: rgba(0, 0, 0, 0.62);
   color: #fff;
   font-size: 1rem;
@@ -249,7 +286,9 @@ input {
 
 .tile__winner {
   position: absolute;
-  top: 13%;
+  top: var(--badge-top);
+  height: 26px;
+  box-sizing: border-box;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
@@ -257,7 +296,7 @@ input {
   align-items: center;
   gap: 5px;
   border-radius: 999px;
-  padding: 5px 13px;
+  padding: 0 13px;
   background: rgba(0, 0, 0, 0.62);
   color: #ffd85a;
   font-weight: 800;
@@ -265,37 +304,46 @@ input {
   letter-spacing: 0.7px;
 }
 
-/* Accumulating life-swing chip (tap to undo the swing). */
+/* The running life swing: plain "+N" in the number's own face, a third its
+   size, tucked under the number's right end (tap to undo the swing). Beside
+   the cap top it would reach the + glyph and its ±1 ring on every layout but
+   4 players, and a quick second tap there would undo instead of add. Its cap
+   top sits 0.05 number-em under the figures' ink (which ends 0.8em down the
+   line box), its right edge on theirs. The padding is touch room; the
+   negative margins keep the ink in place. */
 .tile__swing {
   position: absolute;
-  top: 22%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  right: 0;
+  top: 100%;
+  margin: -0.83em -0.1em 0 0;
+  padding: 0.25em 0.1em 0.25em 0.3em;
   border: none;
-  border-radius: 999px;
-  padding: 5px 13px;
-  font-weight: 800;
-  font-size: 1.15rem;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.6);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.36em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: auto;
+  touch-action: manipulation;
   animation: fadeIn 0.12s ease;
 }
 
-.tile__swing--up {
-  box-shadow: inset 0 0 0 2px rgba(120, 230, 130, 0.9);
+/* A ± zone held down: that half of the tile shades, as Lotus does. Drawing
+   only; it takes no taps. */
+.tile__press {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: rgba(0, 0, 0, 0.2);
+  pointer-events: none;
 }
-
-.tile__swing--down {
-  box-shadow: inset 0 0 0 2px rgba(255, 110, 135, 0.95);
+.tile__press--minus {
+  left: 0;
 }
-
-.tile__swing-undo {
-  font-size: 0.9rem;
-  opacity: 0.85;
+.tile__press--plus {
+  right: 0;
 }
 
 /* Counters live on the tile's OUTER edge (content-bottom, nearest the
@@ -725,12 +773,13 @@ input {
   width: 54px;
   height: 54px;
   border: none;
-  background: #0a0a0a;
+  /* The rim is drawn inside the hex (an SVG stroke), because clip-path cuts
+     away anything outside it, box-shadow included. */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Cpolygon points='30,1.2 58.8,15.4 58.8,44.6 30,58.8 1.2,44.6 1.2,15.4' fill='%230a0a0a' stroke='rgba(255,255,255,0.5)' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   display: grid;
   place-items: center;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14),
-    0 2px 14px rgba(0, 0, 0, 0.55);
 }
 
 .center__hex-lines {
