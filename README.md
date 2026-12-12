@@ -5,7 +5,7 @@ A Magic: The Gathering **Commander/EDH life & turn tracker**, built as an instal
 ## Features
 
 - **1–6 players** in colored tiles, each rotated toward its seat.
-- **Life:** tap the − / + near each number for ±1; press-and-hold for ±10. Rapid taps accumulate into a **"+3 / −5" swing chip** you can tap to **undo** a mis-tap.
+- **Life:** tap the − / + near each number: the lower part is ±1, the upper part (marked 10) is ±10. Hold either for half a second and it steps ±10 every half second. Changes show as a plain **"+3 / −5"** beside the number for 1.5 s; tap it to **undo** a mis-tap.
 - **Counters:** commander tax, poison, energy, experience, storm, charge, plus custom counters. Anything above zero shows as a chip on the tile itself, so you can read a pod's poison without opening a panel.
 - **Commander damage:** per-opponent grid; auto-flags lethal at 21 (and 10 poison, life ≤ 0). Taking commander damage also reduces life. A lethal tile shows a tappable **skull with the cause** (POISON / CMDR / DEAD) that one-taps eliminate.
 - **Turns:** the active player has an always-on ring, and the turn passes **clockwise around the table** — seat order is derived from where tiles sit in the layout, so custom arrangements pass correctly too. **Count-down timer** (default 5:00) — tap the pill (or the menu) to pass; the pill's rim drains clockwise as the turn runs down, and at 0:00 it turns red and beeps/vibrates. **Drag the pill** to reposition it (remembered per player). **Long-press** any tile to make it active (fix a mis-pass). Last player standing gets a **🏆 WINS** badge.
