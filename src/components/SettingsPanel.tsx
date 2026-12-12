@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../state/store";
 import { formatClock } from "../util/format";
+import { chipGrid } from "../util/chipgrid";
 import { PLAYER_COLORS, textOn } from "../layout/colors";
 import { playBeep } from "../util/alert";
 import type { CSSProperties } from "react";
@@ -77,7 +78,7 @@ export function SettingsPanel({ onClose }: Props) {
             </label>
 
             <p className="panel__sublabel">Per-turn budget</p>
-            <div className="chipgrid">
+            <div className="chipgrid" style={chipGrid(BUDGET_PRESETS.length)}>
               {BUDGET_PRESETS.map((sec) => (
                 <button
                   key={sec}
@@ -148,7 +149,7 @@ export function SettingsPanel({ onClose }: Props) {
             </p>
 
             <p className="panel__sublabel">Where it sits</p>
-            <div className="chipgrid">
+            <div className="chipgrid" style={chipGrid(2)}>
               {(
                 [
                   ["drag", "Drag anywhere"],
