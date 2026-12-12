@@ -38,6 +38,19 @@ describe("LookLayers", () => {
     expect(frame.querySelectorAll(":scope > span")).toHaveLength(7);
   });
 
+  it("gives Glitch its three slices and scanlines in the turned frame", () => {
+    const { container } = render(<LookLayers look={look("blue~gold-glitch")} rotation={270} as="div" />);
+    const frame = container.querySelector(".tile__look > .tile__look-dir") as HTMLElement;
+    expect(frame.querySelectorAll(":scope > span")).toHaveLength(4);
+  });
+
+  it("gives Smoke and Marble a second layer for the second colour's wisps or veins", () => {
+    for (const id of ["blue~gold-smoke", "blue~gold-marble"]) {
+      const { container } = render(<LookLayers look={look(id)} as="div" />);
+      expect(container.querySelectorAll(".tile__look > span")).toHaveLength(2);
+    }
+  });
+
   it("follows the seat round: an upside-down seat turns its hearts upside down", () => {
     const { container } = render(
       <LookLayers look={look("blue-hearts")} rotation={180} as="div" />,

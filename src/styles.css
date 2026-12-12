@@ -2035,6 +2035,23 @@ input[type="text"] {
   opacity: 0.68;
   animation: lkMarble calc(60s / var(--look-speed, 1)) ease-in-out infinite;
 }
+/* The second colour's own layer: wisps through the smoke, veins through the
+   marble, drifting on a period of their own. With one colour it has no image
+   and paints nothing. */
+.look[data-style="smoke"] .tile__look span:nth-child(2) {
+  background-image: var(--look-wisps, none);
+  opacity: 0.7;
+  animation: lkWisp calc(34s / var(--look-speed, 1)) ease-in-out calc(-9s / var(--look-speed, 1)) infinite;
+}
+.look[data-style="marble"] .tile__look span:nth-child(2) {
+  background-image: var(--look-veins, none);
+  opacity: 0.95;
+  animation: lkMarble calc(60s / var(--look-speed, 1)) ease-in-out infinite;
+}
+@keyframes lkWisp {
+  0%, 100% { transform: translate(0, 0) scale(1.05); }
+  50% { transform: translate(-7%, 4%) scale(1.14); }
+}
 @keyframes lkSmoke {
   0%, 100% { transform: translate(0, 0) scale(1); }
   50% { transform: translate(6%, -5%) scale(1.12); }
@@ -2191,6 +2208,10 @@ input[type="text"] {
     lkHeartRise calc(var(--d) / var(--look-speed, 1)) linear calc(var(--d) * var(--at) / var(--look-speed, 1)) infinite,
     lkHeartSway calc(var(--sw) / var(--look-speed, 1)) ease-in-out calc(var(--sw) * var(--at) / var(--look-speed, 1)) infinite alternate;
 }
+/* With a second colour, every other heart is in it. */
+.look[data-style="hearts"] .tile__look-dir > span:nth-child(2n) {
+  background-image: var(--look-heart-2, var(--look-heart));
+}
 .look[data-style="hearts"] .tile__look-dir > span:nth-child(1) { --x: 9%;  --s: 17cqmin; --d: 9s;  --sw: 3.1s; --at: -0.02; --rest: 58cqh; }
 .look[data-style="hearts"] .tile__look-dir > span:nth-child(2) { --x: 24%; --s: 12cqmin; --d: 12s; --sw: 2.6s; --at: -0.55; --rest: 24cqh; }
 .look[data-style="hearts"] .tile__look-dir > span:nth-child(3) { --x: 38%; --s: 21cqmin; --d: 10s; --sw: 3.4s; --at: -0.3;  --rest: 22cqh; }
@@ -2238,13 +2259,16 @@ input[type="text"] {
    sweeps across in the first 15% of its cycle and then waits offscreen. Each
    seat starts at a different point in the cycle, so no two tiles ever shine
    together; the board reads as light catching one card at a time. */
+/* The etch lines are opaque, each a colour that stands a set contrast off the
+   base (foilEtch), so the etch reads alike on every seat, blue included. A
+   second colour takes the second line. */
 .look[data-style="foil"] {
   background:
     repeating-linear-gradient(
       45deg,
-      color-mix(in srgb, var(--look-lo) 12%, transparent) 0 1px,
+      var(--look-etch-a) 0 1px,
       transparent 1px 3px,
-      color-mix(in srgb, var(--look-hi) 12%, transparent) 3px 4px,
+      var(--look-etch-b) 3px 4px,
       transparent 4px 6px
     ),
     var(--look-base);
@@ -2489,102 +2513,157 @@ input[type="text"] {
   }
 }
 
-/* Glitch: a clean tile that every few seconds tears sideways into offset
-   slices and snaps back. Three low-alpha strips of the seat's own colours,
-   each idle about 90% of a mismatched 5s / 7s / 11s cycle; a tear is one
-   jump out and one jump back, 0.4s apart, by transform and opacity on
-   steps(). Photosensitivity: the strips are faint and thin, the life total
-   above them never changes, and the three tears are phased a third of a
-   second apart modulo their periods, so however the cycles drift they never
-   land on top of each other. */
+/* Glitch: a clean tile that, once every 8s, breaks into a bad signal for
+   about 3s. Three slices tear sideways and jump between rows, each split into
+   its red and cyan ghosts (an RGB split), over a band of jittering scanlines,
+   then everything snaps back clean. Slices are cut from the seat's highlight
+   (or its second colour) and shadow; every colour is inside the contrast
+   clamp, because a tear can cross the life total.
+
+   Only transform and opacity animate, on steps(), so every change is a jump.
+   Photosensitivity: each layer changes at most three times in any second, a
+   slice covers at most a sixth of the tile, the life total never changes,
+   and seats break 2s apart, so a 4-seat board never has more than two seats
+   torn at once. lookStyles.test.ts reads these numbers back out of this file
+   and checks them. */
 .look[data-style="glitch"] .tile__look-dir > span {
-  left: -8%;
-  width: 116%;
+  left: -10%;
+  width: 120%;
   opacity: 0;
 }
+.look[data-style="glitch"] .tile__look-dir > span:nth-child(-n + 3) {
+  --split: 2.5%;
+  --tear-a: color-mix(in srgb, var(--look-two, var(--look-hi)) 85%, transparent);
+  --tear-b: color-mix(in srgb, var(--look-lo) 75%, transparent);
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(var(--a1) - var(--split)),
+      var(--look-split-r) 0 calc(var(--a2) - var(--split)),
+      transparent 0 calc(var(--b1) - var(--split)),
+      var(--look-split-r) 0 calc(var(--b2) - var(--split)),
+      transparent 0
+    ) 0 0 / 100% 26% no-repeat,
+    linear-gradient(
+      90deg,
+      transparent calc(var(--a1) + var(--split)),
+      var(--look-split-c) 0 calc(var(--a2) + var(--split)),
+      transparent 0 calc(var(--b1) + var(--split)),
+      var(--look-split-c) 0 calc(var(--b2) + var(--split)),
+      transparent 0
+    ) 0 100% / 100% 26% no-repeat,
+    linear-gradient(
+      90deg,
+      transparent var(--a1),
+      var(--tear-a) 0 var(--a2),
+      transparent 0 var(--b1),
+      var(--tear-b) 0 var(--b2),
+      transparent 0
+    ) 0 0 / 100% 100% no-repeat;
+}
 .look[data-style="glitch"] .tile__look-dir > span:nth-child(1) {
-  top: 17%;
-  height: 7%;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--look-hi) 28%, transparent) 0 34%,
-    transparent 34% 41%,
-    color-mix(in srgb, var(--look-lo) 30%, transparent) 41% 78%,
-    color-mix(in srgb, var(--look-hi) 20%, transparent) 78%
-  );
-  --tear: -6%;
-  animation: lkGlitch1 calc(5s / var(--look-speed, 1)) steps(1, end) var(--glitch-at, 0s) infinite;
+  top: 12%;
+  height: 13%;
+  --a1: 6%; --a2: 44%; --b1: 52%; --b2: 88%;
+  --pose: translate(-7cqw, 0);
+  animation: lkGlitch1 calc(8s / var(--look-speed, 1)) steps(1, end) var(--glitch-at, 0s) infinite;
 }
 .look[data-style="glitch"] .tile__look-dir > span:nth-child(2) {
-  top: 57%;
-  height: 3.5%;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--look-lo) 30%, transparent) 0 55%,
-    color-mix(in srgb, var(--look-hi) 24%, transparent) 55% 88%,
-    transparent 88%
-  );
-  --tear: 4%;
-  animation: lkGlitch2 calc(7s / var(--look-speed, 1)) steps(1, end) var(--glitch-at, 0s) infinite;
+  top: 56%;
+  height: 8%;
+  --a1: 14%; --a2: 60%; --b1: 66%; --b2: 96%;
+  --tear-b: color-mix(in srgb, var(--look-two, var(--look-lo)) 75%, transparent);
+  --pose: translate(6cqw, 0);
+  animation: lkGlitch2 calc(8s / var(--look-speed, 1)) steps(1, end) var(--glitch-at, 0s) infinite;
 }
 .look[data-style="glitch"] .tile__look-dir > span:nth-child(3) {
-  top: 73%;
-  height: 11%;
-  background: linear-gradient(
-    90deg,
-    transparent 0 12%,
-    color-mix(in srgb, var(--look-hi) 16%, transparent) 12% 63%,
-    color-mix(in srgb, var(--look-lo) 22%, transparent) 63%
-  );
-  --tear: -3%;
-  animation: lkGlitch3 calc(11s / var(--look-speed, 1)) steps(1, end) var(--glitch-at, 0s) infinite;
+  top: 70%;
+  height: 16%;
+  --a1: 2%; --a2: 30%; --b1: 37%; --b2: 79%;
+  --pose: translate(-5cqw, 0);
+  animation: lkGlitch3 calc(8s / var(--look-speed, 1)) steps(1, end) var(--glitch-at, 0s) infinite;
 }
-/* Seats tear at different moments. One shift for all three strips of a seat
-   keeps their third-of-a-second spacing intact. */
-.look[data-style="glitch"]:nth-child(3n + 2) { --glitch-at: calc(-1.9s / var(--look-speed, 1)); }
-.look[data-style="glitch"]:nth-child(3n + 3) { --glitch-at: calc(-3.4s / var(--look-speed, 1)); }
-/* Tear at 2s of 5, 4.33s of 7, 8.67s of 11: whole seconds apart plus 0, 1/3
-   and 2/3, so any two tears start at least a third of a second apart. Each
-   holds 0.3s, so two never overlap. lookStyles.test.ts reads these numbers
-   back out of this file and checks both claims. */
+/* The scanlines: a band of dark 1px lines that jumps between rows and
+   jitters a couple of pixels while the signal is bad. */
+.look[data-style="glitch"] .tile__look-dir > span:nth-child(4) {
+  left: 0;
+  width: 100%;
+  top: 8%;
+  height: 34%;
+  background: repeating-linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--look-scan) 60%, transparent) 0 1px,
+    transparent 1px 3px
+  );
+  --pose: translate(0, 0);
+  animation: lkGlitchScan calc(8s / var(--look-speed, 1)) steps(1, end) var(--glitch-at, 0s) infinite;
+}
+/* Seats break 2s apart; one shift moves all four layers of a seat together. */
+.look[data-style="glitch"]:nth-child(4n + 2) { --glitch-at: calc(-2s / var(--look-speed, 1)); }
+.look[data-style="glitch"]:nth-child(4n + 3) { --glitch-at: calc(-4s / var(--look-speed, 1)); }
+.look[data-style="glitch"]:nth-child(4n + 4) { --glitch-at: calc(-6s / var(--look-speed, 1)); }
 @keyframes lkGlitch1 {
-  0% { opacity: 0; transform: translateX(0); }
-  40% { opacity: 1; transform: translateX(var(--tear)); }
-  46%, 100% { opacity: 0; transform: translateX(0); }
+  0% { opacity: 1; transform: translate(-7cqw, 0); }
+  6.25% { opacity: 1; transform: translate(5cqw, 0); }
+  12.5% { opacity: 0; transform: translate(0, 0); }
+  17.5% { opacity: 1; transform: translate(-11cqw, 30cqh); }
+  23.75% { opacity: 1; transform: translate(4cqw, 30cqh); }
+  30% { opacity: 1; transform: translate(-5cqw, 8cqh); }
+  36.25%, 100% { opacity: 0; transform: translate(0, 0); }
 }
 @keyframes lkGlitch2 {
-  0% { opacity: 0; transform: translateX(0); }
-  61.905% { opacity: 1; transform: translateX(var(--tear)); }
-  66.19%, 100% { opacity: 0; transform: translateX(0); }
+  0% { opacity: 0; transform: translate(0, 0); }
+  2.5% { opacity: 1; transform: translate(6cqw, 0); }
+  8.75% { opacity: 1; transform: translate(-4cqw, -20cqh); }
+  15% { opacity: 1; transform: translate(9cqw, -20cqh); }
+  21.25% { opacity: 0; transform: translate(0, 0); }
+  26.25% { opacity: 1; transform: translate(-8cqw, 6cqh); }
+  33.75% { opacity: 1; transform: translate(3cqw, 6cqh); }
+  38.75%, 100% { opacity: 0; transform: translate(0, 0); }
 }
 @keyframes lkGlitch3 {
-  0% { opacity: 0; transform: translateX(0); }
-  78.788% { opacity: 1; transform: translateX(var(--tear)); }
-  81.515%, 100% { opacity: 0; transform: translateX(0); }
+  0% { opacity: 0; transform: translate(0, 0); }
+  5% { opacity: 1; transform: translate(-5cqw, 0); }
+  11.25% { opacity: 1; transform: translate(8cqw, -40cqh); }
+  18.75% { opacity: 0; transform: translate(0, 0); }
+  22.5% { opacity: 1; transform: translate(-9cqw, -12cqh); }
+  28.75% { opacity: 1; transform: translate(6cqw, -12cqh); }
+  35%, 100% { opacity: 0; transform: translate(0, 0); }
 }
-/* Calm: frozen in one torn position - the look still reads as Glitch. */
+@keyframes lkGlitchScan {
+  0% { opacity: 1; transform: translate(0, 0); }
+  4.375% { opacity: 1; transform: translate(0, 2px); }
+  8.75% { opacity: 1; transform: translate(0, 40cqh); }
+  13.125% { opacity: 1; transform: translate(0, calc(40cqh - 2px)); }
+  17.5% { opacity: 1; transform: translate(0, 22cqh); }
+  21.875% { opacity: 1; transform: translate(0, calc(22cqh + 1px)); }
+  26.25% { opacity: 1; transform: translate(0, 52cqh); }
+  30.625% { opacity: 1; transform: translate(0, calc(52cqh + 2px)); }
+  35%, 100% { opacity: 0; transform: translate(0, 0); }
+}
+/* Calm: frozen torn, so the look still reads as Glitch. */
 .app--still .look[data-style="glitch"] .tile__look-dir > span:nth-child(n),
 .tile--out.look[data-style="glitch"] .tile__look-dir > span:nth-child(n) {
   animation: none;
   opacity: 1;
-  transform: translateX(var(--tear));
+  transform: var(--pose);
 }
 @media (prefers-reduced-motion: reduce) {
   .look[data-style="glitch"] .tile__look-dir > span:nth-child(n) {
     animation: none;
     opacity: 1;
-    transform: translateX(var(--tear));
+    transform: var(--pose);
   }
 }
-/* A swatch is a glance, and Glitch idles clean nine-tenths of the time, so
-   at swatch size it was indistinguishable from Solid. Swatches show it torn;
-   the tile itself, and the new-game editor's big preview, still play it. */
+/* A swatch is a glance, and a clean frame of Glitch is indistinguishable
+   from Solid, so swatches show it torn; the tile itself, and the new-game
+   editor's big preview, still play it. */
 .stylechip__art[data-style="glitch"] .tile__look-dir > span:nth-child(n),
 .disclose__swatch[data-style="glitch"] .tile__look-dir > span:nth-child(n),
 .rost__swatch[data-style="glitch"] .tile__look-dir > span:nth-child(n) {
   animation: none;
   opacity: 1;
-  transform: translateX(var(--tear));
+  transform: var(--pose);
 }
 
 /* Stained glass: panes of the seat's colours in dark leading, one baked SVG
