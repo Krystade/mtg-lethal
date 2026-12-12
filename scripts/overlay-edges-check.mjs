@@ -70,11 +70,11 @@ for (const mode of MODES) {
   // Menu sheet (bottom-anchored: only the top edge matters beyond the sides)
   await page.evaluate(() => window.__store.getState().newGame({ playerCount: 4, startingLife: 40 }));
   await page.waitForTimeout(200);
-  const rows = ["Dice", "Log", "Settings", "New game", "Random", "Pass the time"];
+  const rows = ["Dice", "Game log", "Settings", "New game", "First player", "Pass the time"];
   for (const name of rows) {
     await page.locator('[aria-label="menu"]').click({ force: true }); await page.waitForTimeout(350);
     if (name === "Dice") await check("menu sheet", ".sheet", "tlr");
-    const row = page.locator(".sheet__row", { hasText: new RegExp(name, "i") }).first();
+    const row = page.locator(".cmenu__tile", { hasText: new RegExp(name, "i") }).first();
     if (!(await row.count())) { console.log(`skip ${name}: no row`); await esc(); continue; }
     await row.click({ force: true }); await page.waitForTimeout(400);
     await check(name, ".panel");
