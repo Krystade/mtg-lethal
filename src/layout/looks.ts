@@ -67,8 +67,9 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "nebula", name: "Nebula", animated: true, layers: 3 },
   { id: "tide", name: "Tide", animated: true, layers: 2 },
   { id: "pulse", name: "Pulse", animated: true, layers: 2 },
-  { id: "smoke", name: "Smoke", animated: true, layers: 1 },
-  { id: "marble", name: "Marble", animated: true, layers: 1 },
+  // Smoke and Marble: the noise, and a layer for the second colour's wisps or veins.
+  { id: "smoke", name: "Smoke", animated: true, layers: 2 },
+  { id: "marble", name: "Marble", animated: true, layers: 2 },
   { id: "glitter", name: "Glitter", animated: true, layers: 4, numberHole: true },
   { id: "hearts", name: "Hearts", animated: true, layers: 7, directional: true },
   { id: "foil", name: "Foil", animated: true, layers: 1 },
@@ -78,7 +79,7 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "radiance", name: "Radiance", animated: true, layers: 2 },
   // Directional: a tear runs along the owner's lines of text, like a bad
   // scanline. Unturned, on a side seat it tore across the number instead.
-  { id: "glitch", name: "Glitch", animated: true, layers: 3, directional: true },
+  { id: "glitch", name: "Glitch", animated: true, layers: 4, directional: true },
   { id: "tartan", name: "Tartan", animated: false, layers: 0 },
   { id: "stained", name: "Stained glass", animated: true, layers: 1 },
   { id: "halftone", name: "Halftone", animated: false, layers: 0 },
@@ -438,13 +439,119 @@ export function accentFor(base: string, lo: string, hi: string): string {
 /** The heart's colour (see accentFor). */
 export const heartInk = accentFor;
 
+/** How see-through a second-colour heart is (see build). */
+export const SECOND_HEART_ALPHA = 0.75;
+
 /** One heart, see-through, as a data URI every heart on the tile shares. */
-export function heartDataUri(colour: string): string {
+export function heartDataUri(colour: string, alpha = HEART_ALPHA): string {
   return svgUrl(
     `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='29' viewBox='0 0 32 29'>` +
       `<path d='M16 28.5C6 21 0 15.5 0 8.6 0 3.8 3.7 0 8.4 0c3.1 0 5.9 1.7 7.6 4.3C17.7 1.7 20.5 0 23.6 0 28.3 0 32 3.8 32 8.6 32 15.5 26 21 16 28.5Z' ` +
-      `fill='${colour}' fill-opacity='${HEART_ALPHA}'/></svg>`,
+      `fill='${colour}' fill-opacity='${alpha}'/></svg>`,
   );
+}
+
+/**
+ * Styles that paint a feature of their own in the second colour. Elsewhere
+ * the second colour only reaches lo and hi; on these, lo and hi sit too close
+ * to the base for that to show, so the colour gets its own wisps, veins,
+ * sparkles, hearts, etch or tear slices.
+ */
+export const SECOND_FEATURE = new Set(["smoke", "marble", "glitter", "hearts", "foil", "glitch"]);
+
+/**
+ * The second colour as itself, held inside the clamp. Its hue is kept (only
+ * its lightness gives way), and the mix walks it in from the base, so mix 0
+ * paints the feature in the base colour, i.e. the single-colour look.
+ */
+export function secondInk(base: string, second: string, mixAmount: number): string {
+  return withinInk(mixOklab(base, second, mixAmount), base);
+}
+
+/**
+ * Smoke's wisps: soft ribbons along the middle contour of a stretched noise
+ * field (Marble's vein method with a wide, soft peak), so they read as
+ * strands of a second smoke rather than a tint or patches.
+ */
+export const WISP_TABLE = "0 0 0 0 0 0 0 0 0 0 0.12 0.4 0.75 0.95 1 0.95 0.75 0.4 0.12 0 0 0 0 0 0 0 0 0 0 0 0";
+export function wispDataUri(colour: string, seed: number): string {
+  const [r, g, b] = channels(colour);
+  return svgUrl(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='520' height='520'>` +
+      `<filter id='w' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>` +
+      `<feTurbulence type='fractalNoise' baseFrequency='0.004 0.026' numOctaves='3' seed='${seed}'/>` +
+      `<feColorMatrix type='matrix' values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 1 0'/>` +
+      `<feComponentTransfer><feFuncA type='table' tableValues='${WISP_TABLE}'/></feComponentTransfer>` +
+      `</filter><rect width='520' height='520' filter='url(#w)'/></svg>`,
+  );
+}
+
+/**
+ * Marble's veins: the noise field's contour at its middle value, a long
+ * meandering line that branches the way veins through stone do. The alpha
+ * table is zero except for a narrow peak at 0.5.
+ */
+export const VEIN_TABLE = "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.35 1 0.35 0 0 0 0 0 0 0 0 0 0 0 0 0 0";
+export function veinDataUri(colour: string, seed: number): string {
+  const [r, g, b] = channels(colour);
+  return svgUrl(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='520' height='520'>` +
+      `<filter id='v' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>` +
+      `<feTurbulence type='fractalNoise' baseFrequency='0.005 0.011' numOctaves='5' seed='${seed}'/>` +
+      `<feColorMatrix type='matrix' values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 1 0'/>` +
+      `<feComponentTransfer><feFuncA type='table' tableValues='${VEIN_TABLE}'/></feComponentTransfer>` +
+      `</filter><rect width='520' height='520' filter='url(#v)'/></svg>`,
+  );
+}
+
+/**
+ * How far an etch line stands off its base, as a contrast ratio. Foil's etch
+ * used to be a fixed 12% wash of lo and hi, which read on gold and red and
+ * vanished on blue, where neither has room to move under a white number.
+ */
+export const ETCH_CONTRAST = 1.22;
+
+/** Walks from `base` toward `end` until it stands `target` off the base, or reaches `end`. */
+function standOff(base: string, end: string, target: number): string {
+  if (contrastRatio(base, end) <= target) return end;
+  let good = 1;
+  let bad = 0;
+  for (let i = 0; i < 16; i++) {
+    const t = (good + bad) / 2;
+    if (contrastRatio(base, mixOklab(base, end, t)) >= target) good = t;
+    else bad = t;
+  }
+  return mixOklab(base, end, good);
+}
+
+/**
+ * Foil's two etch lines, opaque, each standing ETCH_CONTRAST off the base.
+ * The deep line darkens as far as the seat allows; the light one lightens,
+ * and where the seat cannot lighten enough (blue, green) it becomes a second,
+ * fainter deep line instead, so every seat's etch reads about the same.
+ */
+export function foilEtch(base: string, lo: string, hi: string): { deep: string; light: string } {
+  const deepEnd = reachToward(lo, "#000000", base);
+  const lightEnd = reachToward(hi, "#ffffff", base);
+  const deep = withinInk(standOff(base, deepEnd, ETCH_CONTRAST), base);
+  const light =
+    contrastRatio(base, lightEnd) >= ETCH_CONTRAST
+      ? withinInk(standOff(base, lightEnd, ETCH_CONTRAST), base)
+      : withinInk(standOff(base, deepEnd, Math.sqrt(ETCH_CONTRAST)), base);
+  return { deep, light };
+}
+
+/**
+ * Glitch's paint: the two ghosts of an RGB split (the base pulled toward red
+ * and toward cyan) and the dark of its scanlines, all inside the clamp, since
+ * a tear can cross the life total.
+ */
+export function glitchInks(base: string, lo: string): { red: string; cyan: string; scan: string } {
+  return {
+    red: withinInk(mixOklab(base, "#ff1f4b", 0.7), base),
+    cyan: withinInk(mixOklab(base, "#1fe5ff", 0.7), base),
+    scan: withinInk(mixOklab(base, reachToward(lo, "#000000", base), 0.7), base),
+  };
 }
 
 type Pt = [number, number];
@@ -1101,6 +1208,14 @@ function tokenToHex(token: string): string | null {
   return HUES.find((h) => h.id === token)?.base ?? null;
 }
 
+/**
+ * Retired style ids and the style each became. A stored look whose style was
+ * cut or merged resolves to its replacement with the player's colours kept,
+ * instead of failing to parse and dropping to the bare seat colour. Add an
+ * entry in the same change that removes a style from LOOK_STYLES.
+ */
+export const STYLE_ALIASES = new Map<string, string>();
+
 export function parseLookId(
   id: string,
 ): { colourSpec: string[]; styleId: string; mix: number } | null {
@@ -1108,7 +1223,8 @@ export function parseLookId(
   // A trailing dash, or a dash that is part of nothing, is malformed.
   const hasStyle = dash > 0 && dash < id.length - 1;
   const spec = hasStyle ? id.slice(0, dash) : id;
-  const styleId = hasStyle ? id.slice(dash + 1) : "solid";
+  const rawStyle = hasStyle ? id.slice(dash + 1) : "solid";
+  const styleId = STYLE_ALIASES.get(rawStyle) ?? rawStyle;
   if (!LOOK_STYLES.some((s) => s.id === styleId)) return null;
 
   // The mix rides on the colour spec as @<percent>. `@` cannot appear in a hue
@@ -1226,24 +1342,40 @@ function build(
   const extra: string[] = [];
   // Colours painted only behind a number hole, outside the clamp.
   const flash: string[] = [];
+  const two = colours[1] && SECOND_FEATURE.has(style.id) ? secondInk(base, colours[1], mixAmount) : null;
+  if (two) {
+    vars["--look-two"] = two;
+    extra.push(two);
+  }
+  if (two && style.id === "smoke") vars["--look-wisps"] = wispDataUri(two, 23);
+  if (two && style.id === "marble") vars["--look-veins"] = veinDataUri(two, 9);
   if (style.id === "glitter") {
     const g = glitterInks(base, lo, hi);
     vars["--look-ground"] = g.ground;
     vars["--look-sheen-lo"] = g.sheenLo;
     vars["--look-sheen-hi"] = g.sheenHi;
+    // A second colour is cut into the bed and gets the second fleck tile to
+    // itself: its own colour (behind the hole, so unclamped) and a pale tint.
+    const field = two ? [...g.field, two, two, two] : g.field;
+    const flashB = colours[1]
+      ? [mixOklab(base, colours[1], mixAmount), mixOklab(mixOklab(base, colours[1], mixAmount), "#ffffff", 0.45)]
+      : g.flash;
     // The bed: two static facet tiles at prime sizes, under everything.
-    vars["--look-bed-a"] = facetDataUri(61, 5, 300, g.field, 0.4, 1.3);
-    vars["--look-bed-b"] = facetDataUri(83, 12, 420, g.field, 0.35, 1.0);
+    vars["--look-bed-a"] = facetDataUri(61, 5, 300, field, 0.4, 1.3);
+    vars["--look-bed-b"] = facetDataUri(83, 12, 420, field, 0.35, 1.0);
     // The flashes: two winking fleck tiles and a tile of star glints.
     vars["--look-flash-a"] = facetDataUri(97, 3, 190, g.flash, 0.45, 1.8);
-    vars["--look-flash-b"] = facetDataUri(127, 8, 290, g.flash, 0.35, 1.2);
+    vars["--look-flash-b"] = facetDataUri(127, 8, 290, flashB, 0.35, 1.2);
     vars["--look-glints"] = glintDataUri(173, 21, 4, g.flash[0]);
     extra.push(g.ground, g.sheenLo, g.sheenHi, ...g.field);
-    flash.push(...g.flash);
+    flash.push(...g.flash, ...(colours[1] ? flashB : []));
   }
   if (style.id === "hearts") {
     const heart = heartInk(base, lo, hi);
     vars["--look-heart"] = heartDataUri(heart);
+    // Every other heart is the second colour, denser than the first: at the
+    // first's see-through alpha a hue change alone washed out to mud.
+    if (two) vars["--look-heart-2"] = heartDataUri(two, SECOND_HEART_ALPHA);
     extra.push(heart);
   }
   if (style.id === "foil") {
@@ -1251,7 +1383,20 @@ function build(
     // rather than a tint.
     const sheen = reachToward(hi, "#ffffff", base);
     vars["--look-sheen"] = sheen;
-    extra.push(sheen);
+    const etch = foilEtch(base, lo, hi);
+    vars["--look-etch-a"] = etch.deep;
+    // A second colour takes the light line, most of the way to itself: fully
+    // opaque it read as pinstripes rather than etch.
+    const etchTwo = two ? withinInk(mixOklab(base, two, 0.65), base) : null;
+    vars["--look-etch-b"] = etchTwo ?? etch.light;
+    extra.push(sheen, etch.deep, etch.light, ...(etchTwo ? [etchTwo] : []));
+  }
+  if (style.id === "glitch") {
+    const g = glitchInks(base, lo);
+    vars["--look-split-r"] = g.red;
+    vars["--look-split-c"] = g.cyan;
+    vars["--look-scan"] = g.scan;
+    extra.push(g.red, g.cyan, g.scan);
   }
   if (style.id === "fissure") {
     const inks = fissureInks(base, lo, hi);

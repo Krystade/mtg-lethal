@@ -8,6 +8,14 @@ const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cw
 const css = nodeFs.readFileSync(`${cwd}/src/styles.css`, "utf8");
 import {
   HEART_ALPHA,
+  ETCH_CONTRAST,
+  SECOND_FEATURE,
+  SECOND_HEART_ALPHA,
+  VEIN_TABLE,
+  WISP_TABLE,
+  foilEtch,
+  glitchInks,
+  secondInk,
   accentFor,
   boltNetwork,
   dotScreen,
@@ -36,6 +44,10 @@ import {
   tartanDataUri,
 } from "./looks";
 import { contrastRatio, mixOklab, textOn } from "./colors";
+
+/** A colour as the 0..1 channels an feColorMatrix paints it with, one per row. */
+const channels3 = (h: string) =>
+  [1, 3, 5].map((i) => `0 0 0 0 ${(parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)}`).join(" ");
 
 /** The SVG inside a `url("data:image/svg+xml,...")` value. */
 const svgOf = (url: string) =>
@@ -309,46 +321,251 @@ describe("tartan", () => {
   });
 });
 
-describe("glitch timing", () => {
-  // Photosensitivity rests on numbers that live in styles.css, so they are
-  // read back out of it rather than restated here, where they could drift.
-  const strips = [1, 2, 3].map((n) => {
-    const period = Number(css.match(new RegExp(`lkGlitch${n} calc\\(([\\d.]+)s`))?.[1]);
-    const body = css.match(new RegExp(`@keyframes lkGlitch${n} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
-    const stops = [...body.matchAll(/([\d.]+)%(?:, 100%)? \{ opacity: (\d)/g)].map((m) => ({
-      at: Number(m[1]) / 100,
+describe("glitch", () => {
+  // Photosensitivity and "does it show" both rest on numbers that live in
+  // styles.css, so they are read back out of it rather than restated here.
+  const layers = ["lkGlitch1", "lkGlitch2", "lkGlitch3", "lkGlitchScan"].map((name) => {
+    const period = Number(css.match(new RegExp(`${name} calc\\(([\\d.]+)s`))?.[1]);
+    const body = css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
+    const stops = [...body.matchAll(/([\d.]+)%(?:, 100%)? \{ opacity: (\d); transform: ([^;]+); \}/g)].map((m) => ({
+      t: (Number(m[1]) / 100) * period,
       on: m[2] === "1",
+      pose: m[3],
     }));
-    const on = stops.find((s) => s.on)!.at;
-    const off = stops.find((s) => !s.on && s.at > on)!.at;
-    return { period, start: on * period, end: off * period };
+    // Each stop holds until the next (steps), the last until the cycle ends.
+    const spans = stops.map((s, i) => ({ ...s, end: i + 1 < stops.length ? stops[i + 1].t : period }));
+    const torn = spans.filter((s) => s.on);
+    return {
+      name,
+      period,
+      spans,
+      tornFor: torn.reduce((n, s) => n + s.end - s.t, 0),
+      // Empty if the keyframes are missing, so each test fails on its own rather than the file.
+      burst: (torn.length ? [torn[0].t, torn[torn.length - 1].end] : [0, 0]) as [number, number],
+      isTorn: (t: number) => spans.some((s) => s.on && t >= s.t && t < s.end),
+    };
   });
 
-  it("finds three strips on mismatched 5s, 7s and 11s cycles", () => {
-    expect(strips.map((s) => s.period)).toEqual([5, 7, 11]);
+  it("runs three slices and the scanlines on one 8s cycle", () => {
+    expect(layers.map((l) => l.period)).toEqual([8, 8, 8, 8]);
+    expect(resolveLook("red-glitch", "#000").layers).toBe(4);
+    for (const l of layers) expect(l.spans.length).toBeGreaterThanOrEqual(6);
   });
 
-  it("idles each strip about 90% of its cycle or more", () => {
-    for (const s of strips) expect((s.end - s.start) / s.period).toBeLessThan(0.1);
-  });
-
-  it("makes at most two jumps a second on any strip", () => {
-    // A tear is one jump out and one back; the next tear is a whole cycle on.
-    for (const s of strips) {
-      expect(s.end - s.start).toBeGreaterThan(0.25);
-      expect(s.period - (s.end - s.start)).toBeGreaterThan(1);
+  it("is torn for most of a ~3s window, not a blink: at least 2s of a burst under 3.5s", () => {
+    for (const l of layers) {
+      expect(l.burst[1] - l.burst[0]).toBeLessThan(3.5);
+      expect(l.tornFor).toBeGreaterThanOrEqual(2);
     }
   });
 
-  it("never lets two strips tear at once, however the cycles drift", () => {
-    // Coprime periods meet at every whole-second offset, so what matters is
-    // each pair's start times modulo one second.
-    for (let i = 0; i < 3; i++)
-      for (let j = i + 1; j < 3; j++) {
-        const d = (((strips[j].start - strips[i].start) % 1) + 1) % 1;
-        const gap = Math.min(d, 1 - d);
-        expect(gap).toBeGreaterThanOrEqual(Math.max(strips[i].end - strips[i].start, strips[j].end - strips[j].start));
+  it("then rests clean for at least 4s of the cycle", () => {
+    const start = Math.min(...layers.map((l) => l.burst[0]));
+    const end = Math.max(...layers.map((l) => l.burst[1]));
+    expect(8 - (end - start)).toBeGreaterThanOrEqual(4);
+  });
+
+  it("changes each layer at most three times in any second", () => {
+    for (const l of layers) {
+      const changes = l.spans
+        .filter((s, i) => {
+          const prev = l.spans[(i + l.spans.length - 1) % l.spans.length];
+          return s.on !== prev.on || s.pose !== prev.pose;
+        })
+        .map((s) => s.t);
+      for (const c of changes) {
+        const within = changes.filter((d) => {
+          const gap = (((d - c) % l.period) + l.period) % l.period;
+          return gap < 1;
+        });
+        expect(within.length).toBeLessThanOrEqual(3);
       }
+    }
+  });
+
+  it("phases seats 2s apart, so no more than two seats are ever torn at once", () => {
+    const at = [...css.matchAll(/data-style="glitch"\]:nth-child\(4n \+ (\d)\) \{ --glitch-at: calc\(-([\d.]+)s/g)].map((m) => [
+      Number(m[1]),
+      Number(m[2]),
+    ]);
+    expect(at).toEqual([
+      [2, 2],
+      [3, 4],
+      [4, 6],
+    ]);
+    const offsets = [0, 2, 4, 6];
+    for (let t = 0; t < 8; t += 0.05) {
+      const torn = offsets.filter((o) => layers.some((l) => l.isTorn((t + o) % 8))).length;
+      expect(torn).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("splits each slice into a red ghost and a cyan ghost, all inside the clamp", () => {
+    for (const hue of ["gold", "blue", "magenta", "red", "green", "purple"]) {
+      const l = resolveLook(`${hue}-glitch`, "#000");
+      const g = glitchInks(l.base, l.vars["--look-lo"]);
+      expect(l.vars["--look-split-r"]).toBe(g.red);
+      expect(l.vars["--look-split-c"]).toBe(g.cyan);
+      expect(l.vars["--look-scan"]).toBe(g.scan);
+      for (const c of [g.red, g.cyan, g.scan]) expect(l.paintedColours).toContain(c);
+    }
+    // The ghosts really are a red and a cyan, not two shades of the seat.
+    const g = glitchInks(resolveLook("gold-glitch", "#000").base, resolveLook("gold-glitch", "#000").vars["--look-lo"]);
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    expect(rgb(g.red)[0]).toBeGreaterThan(rgb(g.cyan)[0]);
+    expect(rgb(g.cyan)[2]).toBeGreaterThan(rgb(g.red)[2]);
+    const slices = css.match(/data-style="glitch"\] \.tile__look-dir > span:nth-child\(-n \+ 3\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(slices).toContain("var(--look-split-r)");
+    expect(slices).toContain("var(--look-split-c)");
+  });
+
+  it("rests torn, never blank, when calm, knocked out, reduced-motion or a swatch", () => {
+    const rules = [...css.matchAll(/([^{}]*data-style="glitch"[^{}]*)\{([^{}]*)\}/g)].filter((m) =>
+      /animation: none/.test(m[2]),
+    );
+    const sel = rules.map((m) => m[1]).join(" ");
+    for (const s of [".app--still", ".tile--out", ".stylechip__art"]) expect(sel).toContain(s);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.look\[data-style="glitch"\]/);
+    for (const m of rules) {
+      expect(m[2]).toContain("opacity: 1");
+      expect(m[2]).toContain("transform: var(--pose)");
+    }
+  });
+});
+
+describe("second colour", () => {
+  const pairs: [string, string][] = [
+    ["gold", "purple"],
+    ["blue", "gold"],
+    ["magenta", "green"],
+    ["red", "blue"],
+    ["green", "#ff8800"],
+    ["purple", "#20c0a0"],
+  ];
+
+  it("gets a clamped ink of its own on every style that paints a feature in it", () => {
+    for (const style of SECOND_FEATURE)
+      for (const [a, b] of pairs) {
+        const l = resolveLook(`${a}~${b}-${style}`, "#000");
+        const two = secondInk(l.base, resolveLook(b, "#000").base, 1);
+        expect(l.vars["--look-two"]).toBe(two);
+        expect(l.paintedColours).toContain(two);
+        const ink = textOn(l.base);
+        for (const c of l.paintedColours) expect(contrastRatio(ink, c)).toBeGreaterThanOrEqual(3);
+      }
+  });
+
+  it("keeps its own hue: red over blue stays red, not tan", () => {
+    const two = resolveLook("blue~red-smoke", "#000").vars["--look-two"];
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(two.slice(i, i + 2), 16));
+    expect(r).toBeGreaterThan(g + 40);
+    expect(r).toBeGreaterThan(b + 40);
+  });
+
+  it("walks in from the base with the mix, landing on the base at 0", () => {
+    const l = resolveLook("blue~gold@0-hearts", "#000");
+    expect(l.vars["--look-two"]).toBe(l.base.toLowerCase());
+  });
+
+  it("leaves single-colour looks without any second-colour paint", () => {
+    for (const style of SECOND_FEATURE) {
+      const v = resolveLook(`blue-${style}`, "#000").vars;
+      for (const k of ["--look-two", "--look-wisps", "--look-veins", "--look-heart-2"]) expect(v[k]).toBeUndefined();
+    }
+    const g = resolveLook("blue-glitter", "#000");
+    const inks = glitterInks(g.base, g.vars["--look-lo"], g.vars["--look-hi"]);
+    expect(g.vars["--look-flash-b"]).toBe(facetDataUri(127, 8, 290, inks.flash, 0.35, 1.2));
+    expect(g.flashColours).toEqual(inks.flash);
+  });
+
+  it("smoke: wisps in the second colour, on a layer of their own", () => {
+    const l = resolveLook("gold~purple-smoke", "#000");
+    expect(l.layers).toBe(2);
+    expect(svgOf(l.vars["--look-wisps"])).toContain(channels3(l.vars["--look-two"]));
+    expect(svgOf(l.vars["--look-wisps"])).toContain(`tableValues='${WISP_TABLE}'`);
+    expect(css).toMatch(/data-style="smoke"\] \.tile__look span:nth-child\(2\) \{\s*background-image: var\(--look-wisps, none\)/);
+  });
+
+  it("marble: veins along the noise's middle contour, in the second colour", () => {
+    const l = resolveLook("gold~purple-marble", "#000");
+    expect(l.layers).toBe(2);
+    const svg = svgOf(l.vars["--look-veins"]);
+    expect(svg).toContain(channels3(l.vars["--look-two"]));
+    expect(svg).toContain(`tableValues='${VEIN_TABLE}'`);
+    // A narrow peak at the middle and nothing elsewhere: lines, not a cloud.
+    const t = VEIN_TABLE.split(" ").map(Number);
+    expect(t.indexOf(1)).toBe((t.length - 1) / 2);
+    expect(t.filter((x) => x > 0).length).toBeLessThanOrEqual(3);
+    expect(css).toMatch(/data-style="marble"\] \.tile__look span:nth-child\(2\) \{\s*background-image: var\(--look-veins, none\)/);
+  });
+
+  it("glitter: second-colour facets in the bed and a fleck tile of its own behind the hole", () => {
+    const l = resolveLook("red~blue-glitter", "#000");
+    const two = l.vars["--look-two"];
+    expect(svgOf(l.vars["--look-bed-a"])).toContain(`fill='${two}'`);
+    const own = mixOklab(l.base, resolveLook("blue", "#000").base, 1);
+    expect(svgOf(l.vars["--look-flash-b"])).toContain(`fill='${own}'`);
+    expect(l.flashColours).toContain(own);
+    expect(l.numberHole).toBe(true);
+  });
+
+  it("hearts: every other heart in the second colour, denser so the hue shows", () => {
+    const l = resolveLook("gold~purple-hearts", "#000");
+    const svg = svgOf(l.vars["--look-heart-2"]);
+    expect(svg).toContain(`fill='${l.vars["--look-two"]}'`);
+    expect(svg).toContain(`fill-opacity='${SECOND_HEART_ALPHA}'`);
+    expect(SECOND_HEART_ALPHA).toBeGreaterThan(HEART_ALPHA);
+    expect(css).toMatch(
+      /data-style="hearts"\] \.tile__look-dir > span:nth-child\(2n\) \{\s*background-image: var\(--look-heart-2, var\(--look-heart\)\)/,
+    );
+  });
+
+  it("foil: the second colour takes the second etch line", () => {
+    const one = resolveLook("blue-foil", "#000");
+    const l = resolveLook("blue~gold-foil", "#000");
+    expect(l.vars["--look-etch-b"]).not.toBe(one.vars["--look-etch-b"]);
+    expect(l.vars["--look-etch-b"]).toBe(mixOklab(l.base, l.vars["--look-two"], 0.65));
+    expect(l.paintedColours).toContain(l.vars["--look-etch-b"]);
+  });
+
+  it("glitch: tear slices are cut from the second colour", () => {
+    const slices = css.match(/data-style="glitch"\] \.tile__look-dir > span:nth-child\(-n \+ 3\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(slices).toMatch(/--tear-a: color-mix\(in srgb, var\(--look-two, var\(--look-hi\)\)/);
+  });
+});
+
+describe("foil etch", () => {
+  /** A colour painted at `alpha` over `base`, composited in sRGB as the browser does. */
+  const over = (c: string, alpha: number, base: string) => {
+    const ch = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const [a, b] = [ch(c), ch(base)];
+    return `#${a.map((v, i) => Math.round(v * alpha + b[i] * (1 - alpha)).toString(16).padStart(2, "0")).join("")}`;
+  };
+
+  it("discriminates: the old 12% wash of lo all but vanished on blue", () => {
+    const l = resolveLook("blue-foil", "#000");
+    expect(contrastRatio(l.base, over(l.vars["--look-lo"], 0.12, l.base))).toBeLessThan(1.1);
+  });
+
+  it("stands every seat's deep line ETCH_CONTRAST off its base, blue included", () => {
+    for (const hue of ["gold", "blue", "magenta", "red", "green", "purple"]) {
+      const l = resolveLook(`${hue}-foil`, "#000");
+      const e = foilEtch(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
+      expect(l.vars["--look-etch-a"]).toBe(e.deep);
+      expect(l.vars["--look-etch-b"]).toBe(e.light);
+      // Gold's black number leaves its deep line little room; its light line carries the etch.
+      const best = Math.max(contrastRatio(l.base, e.deep), contrastRatio(l.base, e.light));
+      expect(best).toBeGreaterThanOrEqual(ETCH_CONTRAST - 0.01);
+      expect(contrastRatio(l.base, e.light)).toBeGreaterThanOrEqual(1.08);
+      for (const c of [e.deep, e.light]) expect(l.paintedColours).toContain(c);
+    }
+  });
+
+  it("paints the etch opaque from those two colours", () => {
+    const rule = css.match(/\.look\[data-style="foil"\] \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(rule).toContain("var(--look-etch-a) 0 1px");
+    expect(rule).toContain("var(--look-etch-b) 3px 4px");
+    expect(rule).not.toContain("12%");
   });
 });
 

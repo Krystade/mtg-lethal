@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   HUES,
   LOOK_STYLES,
+  STYLE_ALIASES,
   allLookIds,
   lookId,
+  parseLookId,
   resolveLook,
 } from "./looks";
 import { contrastRatio, textOn } from "./colors";
@@ -203,6 +205,34 @@ describe("look ids — custom and multi colour", () => {
   it("keeps legacy ids working alongside the new grammar", () => {
     expect(resolveLook("blue-fade", "#000").styleId).toBe("fade");
     expect(resolveLook("gold", "#000").styleId).toBe("solid");
+  });
+});
+
+describe("retired style aliases", () => {
+  // The table ships empty; a fake retired id proves the path without cutting
+  // a real style.
+  it("resolves a retired style to its replacement and keeps the colours and mix", () => {
+    expect(resolveLook("blue~#aabbcc@40-oldsmoke", "#123456").base).toBe("#123456");
+    STYLE_ALIASES.set("oldsmoke", "smoke");
+    try {
+      expect(parseLookId("blue~#aabbcc@40-oldsmoke")).toEqual({
+        colourSpec: ["blue", "#aabbcc"],
+        styleId: "smoke",
+        mix: 0.4,
+      });
+      const look = resolveLook("blue~#aabbcc@40-oldsmoke", "#123456");
+      expect(look.styleId).toBe("smoke");
+      expect(look.hueId).toBe("blue");
+      // Re-saving writes the new id, so the alias is only ever read once.
+      expect(look.id).toBe("blue~#aabbcc@40-smoke");
+    } finally {
+      STYLE_ALIASES.delete("oldsmoke");
+    }
+  });
+
+  it("still rejects an unknown style that has no alias", () => {
+    expect(parseLookId("blue-nosuchstyle")).toBeNull();
+    expect(parseLookId("blue-constructor")).toBeNull();
   });
 });
 
