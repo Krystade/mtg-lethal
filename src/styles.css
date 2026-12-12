@@ -823,6 +823,176 @@ input {
   line-height: 1.35;
 }
 
+/* ---------- centre menu (compact grid sheet) ---------- */
+/* Heights here are mirrored in menuPlacement.ts: grip area 6+5+8, header 30
+   (56 as a band round the hexagon), pass 48, 4 tile rows, gaps 8, foot 12. */
+.cmenu {
+  background: #1c1c1e;
+  border-radius: 24px;
+  padding: 6px 12px 12px;
+  gap: 8px;
+  height: min(437px, var(--avail-h));
+  max-height: var(--avail-h);
+  overflow: hidden;
+  font-family: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.06) inset, 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+.cmenu .sheet__grip {
+  flex: none;
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: #48484a;
+  margin: 0;
+}
+.cmenu--side {
+  padding-top: 10px;
+}
+.cmenu__head {
+  flex: none;
+  height: 30px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 13px;
+  color: #8e8e93;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cmenu__head b {
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+}
+.cmenu__turn,
+.cmenu__game {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The hexagon sits in the middle of the header: each side keeps clear of it
+   and stacks onto two lines. */
+.cmenu--band .cmenu__head {
+  height: 56px;
+}
+.cmenu--band .cmenu__turn,
+.cmenu--band .cmenu__game {
+  max-width: calc(50% - 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.2;
+}
+.cmenu--band .cmenu__game {
+  align-items: flex-end;
+  color: #c7c7cc;
+  font-size: 15px;
+}
+.cmenu--band .cmenu__game .cmenu__sub {
+  color: #8e8e93;
+  font-size: 13px;
+}
+.cmenu__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmenu__back {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: none;
+  border: none;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  padding: 6px 4px;
+}
+.cmenu__pass {
+  flex: none;
+  height: 48px;
+  border: none;
+  border-radius: 14px;
+  background: var(--pink);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+}
+.cmenu__grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(46px, 1fr));
+  gap: 8px;
+}
+.cmenu__tile {
+  min-width: 0;
+  border: none;
+  border-radius: 14px;
+  background: #2c2c2e;
+  color: #f2f2f7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+}
+.cmenu__tile span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmenu__tile .micon {
+  flex: none;
+  color: #fff;
+}
+.cmenu__tile--danger,
+.cmenu__tile--danger .micon {
+  color: #ff6961;
+}
+.cmenu__tile--confirm {
+  background: #d1103f;
+}
+.cmenu__tile--confirm,
+.cmenu__tile--confirm .micon {
+  color: #fff;
+}
+.cmenu__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.cmenu__pass:active,
+.cmenu__tile:active,
+.cmenu__hexclose:active {
+  filter: brightness(1.25);
+}
+/* With the menu open the hexagon becomes its close button, above the sheet. */
+.cmenu__hexclose {
+  position: fixed;
+  z-index: 1;
+  border: none;
+  padding: 0;
+  background: #3a3a3c;
+  color: #fff;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  display: grid;
+  place-items: center;
+}
+
 /* ---------- game log ---------- */
 .log {
   list-style: none;
@@ -1176,10 +1346,32 @@ input[type="text"] {
 }
 
 /* ---------- chips / buttons ---------- */
+/* --cols comes from chipGrid() (util/chipgrid.ts), which splits the chips
+   into even rows. */
 .chipgrid {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
   gap: 8px;
+}
+.chipgrid .chip {
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+/* A grid cell is narrower than the old 96px box: drop the spinner and shrink
+   the placeholder so "Custom" still fits. */
+.chipgrid .chip--input {
+  width: auto;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.chipgrid .chip--input::-webkit-inner-spin-button,
+.chipgrid .chip--input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.chipgrid .chip--input::placeholder {
+  font-size: 0.85rem;
 }
 
 .chip {

@@ -3,8 +3,10 @@ import { useStore } from "../state/store";
 import { HUES, resolveLook } from "../layout/looks";
 import { LookPreview } from "./LookPreview";
 import { LookPicker } from "./LookPicker";
+import { chipGrid } from "../util/chipgrid";
 
 const LIFE_PRESETS = [20, 30, 40];
+const SEAT_COUNTS = [1, 2, 3, 4, 5, 6];
 
 interface Props {
   onClose: () => void;
@@ -193,8 +195,8 @@ export function NewGameScreen({ onClose }: Props) {
             )}
 
             {picked.length === 0 && (
-              <div className="chipgrid">
-                {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div className="chipgrid" style={chipGrid(SEAT_COUNTS.length)}>
+                {SEAT_COUNTS.map((n) => (
                   <button
                     key={n}
                     className={`chip${count === n ? " is-on" : ""}`}
@@ -209,7 +211,7 @@ export function NewGameScreen({ onClose }: Props) {
 
           <section className="panel__section">
             <h3>Starting life</h3>
-            <div className="chipgrid">
+            <div className="chipgrid" style={chipGrid(LIFE_PRESETS.length + 1)}>
               {LIFE_PRESETS.map((n) => (
                 <button
                   key={n}

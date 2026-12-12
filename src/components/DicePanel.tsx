@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Digits } from "./Digits";
+import { chipGrid } from "../util/chipgrid";
 
 const DICE = [4, 6, 8, 10, 12, 20];
 const COIN = 2;
@@ -65,7 +66,7 @@ export function DicePanel({ onClose }: { onClose: () => void }) {
           >
             {label}
           </div>
-          <div className="chipgrid">
+          <div className="chipgrid" style={chipGrid(DICE.length + 1)}>
             {DICE.map((s) => (
               <button
                 key={s}
