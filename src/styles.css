@@ -82,10 +82,10 @@ input {
   inset: 0;
   /* Named so .center can find the board (the content box) from the padding
      box it is positioned in. */
-  --pad-t: calc(env(safe-area-inset-top) + 4px);
-  --pad-r: calc(env(safe-area-inset-right) + 6px);
-  --pad-b: calc(env(safe-area-inset-bottom) + 4px);
-  --pad-l: calc(env(safe-area-inset-left) + 6px);
+  --pad-t: calc(var(--safe-t) + 4px);
+  --pad-r: calc(var(--safe-r) + 6px);
+  --pad-b: calc(var(--safe-b) + 4px);
+  --pad-l: calc(var(--safe-l) + 6px);
   padding: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l);
 }
 

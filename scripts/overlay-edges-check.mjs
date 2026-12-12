@@ -1,7 +1,7 @@
 // Every overlay box stays inside the safe area plus a margin, upright and
 // rotated, on an iPhone 13 mini sized screen (portrait and landscape).
 // Headless WebKit has no notch, so the 13 mini's insets are injected through
-// the --safe-* vars the CSS reads env() into.
+// the --safe-* vars the CSS reads env() into (the board padding reads them too).
 import { webkit } from "@playwright/test";
 const BASE = process.argv[2] || "http://localhost:5191/mtg-lethal/";
 const SHOTS = process.argv[3];
@@ -43,6 +43,18 @@ for (const mode of MODES) {
   for (const pod of [2, 3, 4, 5, 6]) {
     await page.evaluate((n) => window.__store.getState().newGame({ playerCount: n, startingLife: 40 }), pod);
     await page.waitForTimeout(200);
+    // The board itself must sit inside the safe area (no margin: tiles may run
+    // to the inset line, never under the home bar or a notch).
+    {
+      const r = await page.evaluate(() => { const b = document.querySelector(".board").getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; });
+      const f = [];
+      if (r.l < s.l - 0.5) f.push(`left ${r.l.toFixed(0)}<${s.l}`);
+      if (r.t < s.t - 0.5) f.push(`top ${r.t.toFixed(0)}<${s.t}`);
+      if (r.r > mode.w - s.r + 0.5) f.push(`right ${r.r.toFixed(0)}>${mode.w - s.r}`);
+      if (r.b > mode.h - s.b + 0.5) f.push(`bottom ${r.b.toFixed(0)}>${mode.h - s.b}`);
+      checked++;
+      if (f.length) { bad++; console.log(`BAD ${mode.name} ${pod}p board: ${f.join(", ")}`); }
+    }
     const n = await page.locator(".tile__more").count();
     for (let i = 0; i < n; i++) {
       await page.locator(".tile__more").nth(i).click({ force: true }); await page.waitForTimeout(300);
