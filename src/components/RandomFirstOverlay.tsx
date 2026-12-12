@@ -4,6 +4,19 @@ import { clockwiseSeatOrder, sortBySeatOrder } from "../layout/order";
 import { playerColour } from "../layout/looks";
 import { textOn } from "../layout/colors";
 
+/** Steps before the spin can stop (about 2.5 s at the easing below). */
+const MIN_STEPS = 17;
+
+/** Uniform integer in [0, n) from the OS RNG, with rejection so no seat is favoured. */
+export function randomIndex(n: number): number {
+  const limit = Math.floor(0x100000000 / n) * n;
+  const buf = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(buf);
+  } while (buf[0] >= limit);
+  return buf[0] % n;
+}
+
 export function RandomFirstOverlay({ onClose }: { onClose: () => void }) {
   // Select the stable players array, then filter in-render (a filtered selector
   // returns a new array each call and would loop).
@@ -31,16 +44,20 @@ export function RandomFirstOverlay({ onClose }: { onClose: () => void }) {
       setChosenId(players[0].id);
       return;
     }
-    // Random start + a fixed number of decelerating steps => a random landing.
-    // Nothing is committed until the player taps "Start".
-    let i = Math.floor(Math.random() * players.length);
+    // Random start AND a random number of steps. With a fixed step count the
+    // winner was always the same offset from the first lit seat (with 2 or 4
+    // players, the seat it started on) -- still fair, but it looked rigged.
+    // Now start and length are independent, so the first lit seat says nothing.
+    let i = randomIndex(players.length);
+    let left = MIN_STEPS + randomIndex(players.length);
     let delay = 55;
     const step = () => {
       const cur = players[i % players.length];
       setHighlightId(cur.id);
       i++;
+      left--;
       delay += 14;
-      if (delay < 290) {
+      if (left > 0) {
         timer.current = window.setTimeout(step, delay);
       } else {
         setChosenId(cur.id);
