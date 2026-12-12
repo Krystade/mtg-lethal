@@ -3253,6 +3253,21 @@ input[type="text"] {
    direction no longer matches the axis, and seven of eleven styles read as
    simply missing. Fixed-width chips wrap instead: nothing is ever hidden, at
    any panel width. */
+/* Styles grouped Still / Soft motion / Effects, each under a small label. */
+.stylegroup + .stylegroup {
+  margin-top: 4px;
+}
+
+.stylegroup__label {
+  margin: 6px 2px 5px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
 .stylerow {
   display: flex;
   flex-wrap: wrap;

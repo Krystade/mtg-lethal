@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { HUES, LOOK_STYLES, lookId, resolveLook } from "../layout/looks";
+import { HUES, LOOK_STYLES, STYLE_GROUPS, lookId, resolveLook } from "../layout/looks";
 import { LookPreview } from "./LookPreview";
 
 interface Props {
@@ -166,25 +166,30 @@ export function LookPicker({ value, onChange, seatColor }: Props) {
       )}
 
       <p className="picker__label">Style</p>
-      <div className="stylerow">
-        {LOOK_STYLES.map((st) => (
-          <button
-            key={st.id}
-            className={`stylechip${style === st.id ? " is-on" : ""}`}
-            onClick={() => emit(spec, st.id)}
-            aria-label={st.name}
-            aria-pressed={style === st.id}
-          >
-            <LookPreview
-              look={swatchFor(spec.join("~"), st.id)}
-              className="stylechip__art"
-            />
-            {/* Named because Smoke and Lava are not tellable apart at this
-                size on a phone. */}
-            <span className="stylechip__name">{st.name}</span>
-          </button>
-        ))}
-      </div>
+      {STYLE_GROUPS.map((g) => (
+        <div className="stylegroup" key={g.name}>
+          <p className="stylegroup__label">{g.name}</p>
+          <div className="stylerow">
+            {g.ids.map((id) => LOOK_STYLES.find((s) => s.id === id)!).map((st) => (
+              <button
+                key={st.id}
+                className={`stylechip${style === st.id ? " is-on" : ""}`}
+                onClick={() => emit(spec, st.id)}
+                aria-label={st.name}
+                aria-pressed={style === st.id}
+              >
+                <LookPreview
+                  look={swatchFor(spec.join("~"), st.id)}
+                  className="stylechip__art"
+                />
+                {/* Named because Smoke and Lava are not tellable apart at this
+                    size on a phone. */}
+                <span className="stylechip__name">{st.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

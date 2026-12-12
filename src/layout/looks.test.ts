@@ -445,3 +445,12 @@ describe("the mix avoids the muddy band", () => {
     expect(mid).not.toBe(resolveLook("blue~gold@0-stripe", "#000").vars["--look-lo"]);
   });
 });
+
+describe("STYLE_GROUPS", () => {
+  it("puts every style in exactly one picker group", async () => {
+    const { LOOK_STYLES, STYLE_GROUPS } = await import("./looks");
+    const grouped = STYLE_GROUPS.flatMap((g) => g.ids);
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect([...grouped].sort()).toEqual(LOOK_STYLES.map((s) => s.id).sort());
+  });
+});

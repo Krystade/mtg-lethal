@@ -89,6 +89,19 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "embers", name: "Embers", animated: true, layers: 7, directional: true, numberHole: true },
 ];
 
+/** How the picker groups the styles. Every style sits in exactly one group (tested). */
+export const STYLE_GROUPS: readonly { name: string; ids: readonly string[] }[] = [
+  { name: "Still", ids: ["solid", "fade", "stripe", "tartan", "halftone"] },
+  {
+    name: "Soft motion",
+    ids: ["drift", "lava", "nebula", "tide", "pulse", "smoke", "marble", "stained", "aurora"],
+  },
+  {
+    name: "Effects",
+    ids: ["glitter", "hearts", "foil", "fissure", "lightning", "radiance", "glitch", "embers"],
+  },
+];
+
 /**
  * How far each style's darkest and lightest paint reaches for. These are
  * ambitions, not guarantees — `within` pulls them back until the life total
