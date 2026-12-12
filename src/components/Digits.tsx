@@ -23,3 +23,15 @@ export function Digits({ value }: { value: number }) {
     </>
   );
 }
+
+/**
+ * A range over a life total's figures only: the "+N" swing hangs inside the
+ * same box (PlayerTile) and must not count toward the number's size.
+ */
+export function figureRange(lifeEl: HTMLElement): Range {
+  const range = document.createRange();
+  range.selectNodeContents(lifeEl);
+  const swing = lifeEl.querySelector(".tile__swing");
+  if (swing) range.setEndBefore(swing);
+  return range;
+}

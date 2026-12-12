@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { numberHole, type ResolvedLook } from "../layout/looks";
 import type { Rotation } from "../state/types";
+import { figureRange } from "./Digits";
 
 /**
  * The frame a directional look's layers live in: the tile, turned to face its
@@ -36,9 +37,8 @@ function useNumberHole(ref: { current: HTMLElement | null }, on: boolean) {
     const life = layer?.parentElement?.querySelector<HTMLElement>(".tile__life");
     if (!on || !layer || !life || typeof document.createRange !== "function") return;
     const place = () => {
-      const range = document.createRange();
-      range.selectNodeContents(life);
-      const text = range.getBoundingClientRect?.();
+      // The figure alone: the "+N" swing beside it comes and goes.
+      const text = figureRange(life).getBoundingClientRect?.();
       if (!text || text.width === 0) return;
       // A tenth of the figure height covers the text's shadow and the low-life glow.
       const h = numberHole(layer.getBoundingClientRect(), text, Math.max(8, text.height * 0.1));
