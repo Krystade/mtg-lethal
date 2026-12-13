@@ -21,13 +21,12 @@ import {
   brownDistance,
   jewelInks,
   tiffanyPanes,
-  auroraInks,
-  curtainDataUri,
   emberInks,
   facetDataUri,
   fissureInks,
   lightningInks,
   LOOK_STYLES,
+  STYLE_GROUPS,
   shatter,
   glintDataUri,
   glitterInks,
@@ -859,22 +858,18 @@ describe("halftone", () => {
   });
 });
 
-describe("aurora and embers", () => {
+describe("embers", () => {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
-  it("are directional and carry the number hole", () => {
-    for (const id of ["red-aurora", "red-embers"]) {
-      const l = resolveLook(id, "#000");
-      expect(l.directional).toBe(true);
-      expect(l.numberHole).toBe(true);
-    }
-    expect(resolveLook("red-embers", "#000").layers).toBeLessThanOrEqual(resolveLook("red-hearts", "#000").layers);
+  it("is directional and carries the number hole", () => {
+    const l = resolveLook("red-embers", "#000");
+    expect(l.directional).toBe(true);
+    expect(l.numberHole).toBe(true);
+    expect(l.layers).toBeLessThanOrEqual(resolveLook("red-hearts", "#000").layers);
   });
 
   it("masks the hole on the outer, unturned layer (screen space), never on the turned frame", () => {
-    const rule = bare.match(
-      /\.look\[data-style="aurora"\] \.tile__look,\s*\.look\[data-style="embers"\] \.tile__look \{([^}]*)\}/,
-    );
+    const rule = bare.match(/\.look\[data-style="embers"\] \.tile__look \{([^}]*)\}/);
     expect(rule).not.toBeNull();
     for (const prop of ["-webkit-mask-image", "mask-image"]) {
       const decl = rule![1].match(new RegExp(`(?:^|[;\\s])${prop.replace(/-/g, "\\-")}:([^;]*);`));
@@ -883,24 +878,22 @@ describe("aurora and embers", () => {
       expect(decl![1]).toContain(`transparent ${NUMBER_HOLE_CLEAR * 100}%`);
     }
     const dirMasks = [...bare.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(
-      (m) => /data-style="(aurora|embers)"/.test(m[1]) && m[1].includes("tile__look-dir") && /mask/.test(m[2]),
+      (m) => /data-style="embers"/.test(m[1]) && m[1].includes("tile__look-dir") && /mask/.test(m[2]),
     );
     expect(dirMasks).toEqual([]);
   });
 
   it("paints bright light on blue and green -- where accentFor would go dark -- and only behind the hole", () => {
     for (const hue of ["blue", "green"]) {
-      for (const st of ["aurora", "embers"]) {
-        const l = resolveLook(`${hue}-${st}`, "#000");
-        const ground = l.vars[st === "aurora" ? "--look-night" : "--look-coal"];
-        // Light, not shadow: every flash colour is far brighter than the ground.
-        for (const c of l.flashColours) {
-          expect(contrastRatio(c, ground)).toBeGreaterThan(3);
-          expect(l.paintedColours).not.toContain(c);
-        }
-        // ... and too bright for the white number, so the hole is load-bearing.
-        expect(Math.min(...l.flashColours.map((c) => contrastRatio("#ffffff", c)))).toBeLessThan(3);
+      const l = resolveLook(`${hue}-embers`, "#000");
+      const ground = l.vars["--look-coal"];
+      // Light, not shadow: every flash colour is far brighter than the ground.
+      for (const c of l.flashColours) {
+        expect(contrastRatio(c, ground)).toBeGreaterThan(3);
+        expect(l.paintedColours).not.toContain(c);
       }
+      // ... and too bright for the white number, so the hole is load-bearing.
+      expect(Math.min(...l.flashColours.map((c) => contrastRatio("#ffffff", c)))).toBeLessThan(3);
     }
   });
 
@@ -917,19 +910,6 @@ describe("aurora and embers", () => {
     expect(l.paintedColours).toContain(l.vars["--look-warm"]);
   });
 
-  it("hangs one curtain per colour, and lets the second in only as far as the mix", () => {
-    const base = resolveLook("blue", "#000").base;
-    const red = resolveLook("red", "#000").base;
-    const one = auroraInks(base, undefined, 1);
-    const two = auroraInks(base, red, 1);
-    expect(two.curtains[0]).toBe(one.curtains[0]);
-    expect(two.curtains[1]).not.toBe(one.curtains[1]);
-    expect(auroraInks(base, red, 0).curtains[1]).toBe(one.curtains[1]);
-    expect(resolveLook("blue~red@0-aurora", "#000").vars["--look-curtain-b"]).toBe(
-      resolveLook("blue-aurora", "#000").vars["--look-curtain-b"],
-    );
-  });
-
   it("gives Embers' second colour to the sparks and keeps the coal glow the first", () => {
     const base = resolveLook("red", "#000").base;
     const blue = resolveLook("blue", "#000").base;
@@ -940,61 +920,23 @@ describe("aurora and embers", () => {
     expect(emberInks(base, blue, 0).spark).toBe(one.spark);
   });
 
-  it("draws each curtain's hem crisp along a folded curve, with every ray ending on it", () => {
-    const svg = svgOf(curtainDataUri("#33ff99", "#ccffe6", "#3399ff", 7, 0.84));
-    // The hem: one crisp stroke with no filter, and a glow copy blurred inside the SVG.
-    const hems = [...svg.matchAll(/<path d='([^']+)' fill='none'([^>]*)\/>/g)];
-    expect(hems).toHaveLength(2);
-    expect(hems[0][2]).toContain("filter='url(#b)'");
-    expect(hems[1][2]).not.toContain("filter");
-    expect(svg).toContain("<feGaussianBlur");
-    const hem = new Map([...hems[1][1].matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]));
-    const rays = [...svg.matchAll(/<rect x='([\d.]+)' y='([-\d.]+)' width='[\d.]+' height='([\d.]+)'/g)].map((m) => ({
-      x: Number(m[1]),
-      bottom: Number(m[2]) + Number(m[3]),
-    }));
-    expect(rays.length).toBeGreaterThan(100);
-    // Where a ray shares an x with a hem point, it ends exactly on the hem.
-    const shared = rays.filter((r) => hem.has(r.x));
-    expect(shared.length).toBeGreaterThan(3);
-    for (const r of shared) expect(Math.abs(r.bottom - hem.get(r.x)!)).toBeLessThan(0.15);
-    // Folded, not a straight edge.
-    const ys = [...hem.values()];
-    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(30);
-    // Striations: rays reach up by uneven lengths.
-    const heights = new Set([...svg.matchAll(/height='([\d.]+)' opacity/g)].map((m) => Math.round(Number(m[1]))));
-    expect(heights.size).toBeGreaterThan(20);
-  });
-
   it("supplies every image its CSS reads", () => {
-    const a = resolveLook("purple-aurora", "#000");
     const e = resolveLook("purple-embers", "#000");
-    for (const [l, v] of [[a, "--look-curtain-a"], [a, "--look-curtain-b"], [e, "--look-spark"], [e, "--look-coals"]] as const) {
-      expect(l.vars[v]).toMatch(/^url\("data:image\/svg\+xml,/);
+    for (const v of ["--look-spark", "--look-coals"]) {
+      expect(e.vars[v]).toMatch(/^url\("data:image\/svg\+xml,/);
       expect(css).toContain(`var(${v})`);
     }
     expect(svgOf(e.vars["--look-coals"])).toContain("stitchTiles='stitch'");
   });
 
   it("moves only by transform, translate, scale and opacity, and nothing rotates", () => {
-    const names = ["lkAuroraSway", "lkAuroraBreathe", "lkSparkRise", "lkSparkSway", "lkEmberGlow", "lkEmberHeave"];
-    for (const n of names) {
+    for (const n of ["lkSparkRise", "lkSparkSway", "lkEmberGlow", "lkEmberHeave"]) {
       const body = bare.match(new RegExp(`@keyframes ${n} \\{([\\s\\S]*?)\\n\\}`))?.[1];
       expect(body, n).toBeTruthy();
       const props = [...body!.matchAll(/([a-z-]+):/g)].map((m) => m[1]);
       expect(props.length).toBeGreaterThan(1);
       for (const p of props) expect(["transform", "translate", "scale", "opacity"]).toContain(p);
       expect(body).not.toMatch(/rotate/);
-    }
-  });
-
-  it("sways and breathes the curtains on mismatched 17s and 23s periods", () => {
-    const rules = [...bare.matchAll(/\.look\[data-style="aurora"\] \.tile__look-dir > span:nth-child\(\d\) \{([^}]*)\}/g)];
-    expect(rules).toHaveLength(2);
-    for (const r of rules) {
-      const sway = r[1].match(/lkAuroraSway calc\(([\d.]+)s/)![1];
-      const breathe = r[1].match(/lkAuroraBreathe calc\(([\d.]+)s/)![1];
-      expect(new Set([sway, breathe])).toEqual(new Set(["17", "23"]));
     }
   });
 
@@ -1011,7 +953,149 @@ describe("aurora and embers", () => {
 
   it("honours calm, a knocked-out seat and reduced motion", () => {
     const reduced = [...bare.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("");
-    for (const st of ["aurora", "embers"]) {
+    expect(bare).toContain(`.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n)`);
+    expect(bare).toContain(`.tile--out.look[data-style="embers"] .tile__look-dir > span:nth-child(n)`);
+    expect(reduced).toContain(`.look[data-style="embers"] .tile__look-dir > span:nth-child(n)`);
+  });
+});
+
+describe("the night skies: aurora, borealis and ribbons", () => {
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const SKIES = ["aurora", "borealis", "ribbons"] as const;
+  const images: Record<(typeof SKIES)[number], string[]> = {
+    aurora: ["--look-curtain-far", "--look-curtain-near", "--look-rays", "--look-rays-2"],
+    borealis: ["--look-arc-2", "--look-arc", "--look-knots", "--look-knots-2"],
+    ribbons: ["--look-stars", "--look-stars-2", "--look-ribbon-a", "--look-ribbon-b", "--look-ribbon-c"],
+  };
+  /** Every declaration block whose selector names the style. */
+  const rulesFor = (st: string) =>
+    [...bare.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1].includes(`[data-style="${st}"]`));
+  /** A sheet's bright lower border, as [x, y] points. */
+  const hemOf = (svg: string) =>
+    svg
+      .match(/<path d='M([^']+)' fill='none' stroke='[^']+' stroke-width='1\.8'/)![1]
+      .split("L")
+      .map((p) => p.split(" ").map(Number) as [number, number]);
+
+  it("sit together in Soft motion, turn with the seat and need no hole", () => {
+    const soft = STYLE_GROUPS.find((g) => g.name === "Soft motion")!.ids;
+    const at = soft.indexOf("aurora");
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(soft.slice(at, at + 3)).toEqual([...SKIES]);
+    for (const st of SKIES) {
+      expect(SECOND_FEATURE.has(st)).toBe(true);
+      const l = resolveLook(`blue-${st}`, "#000");
+      expect(l.directional).toBe(true);
+      expect(l.numberHole).toBe(false);
+      expect(l.flashColours).toEqual([]);
+      expect(l.layers).toBe(images[st].length);
+      const own = rulesFor(st).map((m) => m[2]).join("");
+      for (const v of images[st]) {
+        expect(l.vars[v], `${st} ${v}`).toMatch(/^url\("data:image\/svg\+xml,/);
+        expect(own, `${st} reads ${v}`).toContain(`var(${v})`);
+      }
+    }
+  });
+
+  it("keeps `aurora` the curtains: saved looks carry that id", () => {
+    const l = resolveLook("blue-aurora", "#000");
+    expect(l.name).toBe("Blue aurora");
+    for (const v of images.aurora) expect(l.vars[v], v).toBeDefined();
+    // Not the retired holed curtains, nor either of the other skies.
+    for (const v of ["--look-curtain-a", "--look-curtain-b", ...images.borealis, ...images.ribbons]) {
+      expect(l.vars[v], v).toBeUndefined();
+    }
+    const own = rulesFor("aurora").map((m) => m[2]).join("");
+    expect(own).toContain("var(--look-curtain-near)");
+    expect(own).not.toMatch(/var\(--look-(arc|ribbon|stars)/);
+  });
+
+  it("aurora: soft irregular rays rising off a folded hem, never strips, and two flicker layers", () => {
+    const l = resolveLook("green-aurora", "#000");
+    const near = svgOf(l.vars["--look-curtain-near"]);
+    expect(near).not.toContain("<rect");
+    expect(near).toContain("feTurbulence");
+    const ys = hemOf(near).map(([, y]) => y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(20);
+    const [r1, r2] = [svgOf(l.vars["--look-rays"]), svgOf(l.vars["--look-rays-2"])];
+    expect(r1).not.toBe(r2);
+    // Rays only: no hem line of their own.
+    for (const r of [r1, r2]) expect(r).not.toContain("stroke-width='1.8'");
+  });
+
+  it("borealis: one arch from horizon to horizon whose ends fade out, with light moving along it", () => {
+    const l = resolveLook("blue-borealis", "#000");
+    const arc = svgOf(l.vars["--look-arc"]);
+    const hem = hemOf(arc).filter(([x]) => x >= 0 && x <= 600);
+    const mid = hem[Math.floor(hem.length / 2)][1];
+    // An arch: the middle stands well above both ends (y grows downward).
+    expect(hem[0][1] - mid).toBeGreaterThan(100);
+    expect(hem[hem.length - 1][1] - mid).toBeGreaterThan(100);
+    const stops = [...arc.matchAll(/stop-opacity='([\d.]+)'/g)].map((m) => Number(m[1]));
+    expect(stops[0]).toBe(0);
+    expect(stops[40]).toBe(0);
+    // The knots are bright stretches of the same arch, by different patterns.
+    expect(hemOf(svgOf(l.vars["--look-knots"]))).toEqual(hemOf(arc));
+    expect(l.vars["--look-knots"]).not.toBe(l.vars["--look-knots-2"]);
+  });
+
+  it("ribbons: ribbons that tile seamlessly over stars, with no noise to rasterise", () => {
+    const l = resolveLook("blue-ribbons", "#000");
+    for (const v of ["--look-ribbon-a", "--look-ribbon-b", "--look-ribbon-c"]) {
+      const svg = svgOf(l.vars[v]);
+      expect(svg).toContain("spreadMethod='repeat'");
+      expect(svg).not.toContain("feTurbulence");
+      const y = new Map(hemOf(svg));
+      expect(Math.abs(y.get(0)! - y.get(480)!)).toBeLessThan(0.15);
+    }
+    expect(svgOf(l.vars["--look-stars"])).toContain("<circle");
+  });
+
+  it("give the second colour a layer of its own, and let it in only as far as the mix", () => {
+    const own = { aurora: "--look-curtain-near", borealis: "--look-arc", ribbons: "--look-ribbon-a" };
+    const second = { aurora: "--look-curtain-far", borealis: "--look-arc-2", ribbons: "--look-ribbon-b" };
+    for (const st of SKIES) {
+      const one = resolveLook(`blue-${st}`, "#000").vars;
+      const two = resolveLook(`blue~red-${st}`, "#000").vars;
+      expect(two[own[st]]).toBe(one[own[st]]);
+      expect(two[second[st]]).not.toBe(one[second[st]]);
+      const none = resolveLook(`blue~red@0-${st}`, "#000").vars;
+      for (const v of images[st]) expect(none[v], `${st} ${v}`).toBe(one[v]);
+    }
+  });
+
+  it("paint every colour in their images from the clamped, painted list", () => {
+    for (const hue of ["gold", "blue", "magenta", "red", "green", "purple", "blue~gold", "gold~purple"]) {
+      for (const st of SKIES) {
+        const l = resolveLook(`${hue}-${st}`, "#000");
+        for (const v of images[st]) {
+          const hexes = [...svgOf(l.vars[v]).matchAll(/(?:stop-color|fill|stroke)='(#[0-9a-f]{6})'/gi)];
+          expect(hexes.length).toBeGreaterThan(0);
+          for (const m of hexes) expect(l.paintedColours, `${hue} ${st} ${v}`).toContain(m[1]);
+        }
+      }
+    }
+  });
+
+  it("move only by transform and opacity, all at --look-speed", () => {
+    const names = ["lkAurDrift", "lkAurHang", "lkAurFlicker", "lkAurBLean", "lkAurBLean2", "lkAurBreathe", "lkAurKnot", "lkAurSwell", "lkAurTwinkle"];
+    for (const n of names) {
+      const body = bare.match(new RegExp(`@keyframes ${n} \\{([\\s\\S]*?)\\n\\}`))?.[1];
+      expect(body, n).toBeTruthy();
+      for (const m of body!.matchAll(/([a-z-]+):/g)) expect(["translate", "scale", "rotate", "opacity"]).toContain(m[1]);
+    }
+    for (const st of SKIES) {
+      const anims = rulesFor(st)
+        .flatMap((m) => [...m[2].matchAll(/animation(?:-duration)?:([^;]*);/g)].map((a) => a[1]))
+        .filter((a) => !/none/.test(a));
+      expect(anims.length, st).toBeGreaterThan(0);
+      for (const a of anims) expect(a).toContain("var(--look-speed, 1)");
+    }
+  });
+
+  it("honour calm, a knocked-out seat and reduced motion", () => {
+    const reduced = [...bare.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("");
+    for (const st of SKIES) {
       expect(bare).toContain(`.app--still .look[data-style="${st}"] .tile__look-dir > span:nth-child(n)`);
       expect(bare).toContain(`.tile--out.look[data-style="${st}"] .tile__look-dir > span:nth-child(n)`);
       expect(reduced).toContain(`.look[data-style="${st}"] .tile__look-dir > span:nth-child(n)`);

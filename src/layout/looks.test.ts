@@ -128,7 +128,7 @@ describe("the contrast guarantee", () => {
     // paints a clamp-exempt colour -- the list is pinned so a new hole is a
     // deliberate decision, not a quiet escape from the clamp.
     expect(exempt.map((s) => s.id)).toEqual(holed.map((s) => s.id));
-    expect(holed.map((s) => s.id)).toEqual(["glitter", "aurora", "embers"]);
+    expect(holed.map((s) => s.id)).toEqual(["glitter", "embers"]);
   });
 
   it("actually discriminates — a light grey on white fails the same bar", () => {

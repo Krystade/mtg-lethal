@@ -2938,11 +2938,10 @@ input[type="text"] {
   }
 }
 
-/* Aurora and Embers paint light far too bright for a white number, so like
-   Glitter their layers carry a hole over the life total. They are also
+/* Embers paints light far too bright for a white number, so like Glitter
+   its layers carry a hole over the life total. They are also
    directional, and the hole is measured in screen space (LookLayers), so the
    mask sits on the outer, unturned .tile__look -- never on the turned frame. */
-.look[data-style="aurora"] .tile__look,
 .look[data-style="embers"] .tile__look {
   -webkit-mask-image: radial-gradient(
     var(--hole-rx, 46%) var(--hole-ry, 26%) at var(--hole-x, 50%) var(--hole-y, 50%),
@@ -2958,75 +2957,211 @@ input[type="text"] {
 
 /* A swatch has no life total to keep clear, and at swatch size the fallback
    hole swallowed the curtains' hems and most of the sparks. */
-.stylechip__art:is([data-style="aurora"], [data-style="embers"]) .tile__look,
-.disclose__swatch:is([data-style="aurora"], [data-style="embers"]) .tile__look,
-.rost__swatch:is([data-style="aurora"], [data-style="embers"]) .tile__look {
+.stylechip__art[data-style="embers"] .tile__look,
+.disclose__swatch[data-style="embers"] .tile__look,
+.rost__swatch[data-style="embers"] .tile__look {
   -webkit-mask-image: none;
   mask-image: none;
 }
 
-/* Aurora: a night sky in the seat's colour with two curtains of light hanging
-   from the far edge. Each curtain is one baked image (looks.ts curtainDataUri)
-   with a crisp folded hem and fine striations fading upward -- the hard hem is
-   what keeps it an aurora and not a soft Drift. They sway sideways on
-   `translate` and breathe taller and shorter on `scale` from their top edge,
-   on mismatched 17s / 23s periods, so the pair never settles into a loop. */
-.look[data-style="aurora"] {
-  background: var(--look-night);
+/* The night skies: Aurora, Borealis and Ribbons. All three paint only
+   clamped light over a deepened night, so they need no hole,
+   and all three hang in the owner's frame: the horizon is the owner's edge.
+   Every sheet of light is one baked image (looks.ts sheetMarkup) that only
+   moves and fades. */
+.look:is([data-style="aurora"], [data-style="borealis"], [data-style="ribbons"]) {
+  background: linear-gradient(var(--look-turn, 0deg), var(--look-horizon) 0%, var(--look-night) 62%);
 }
+.look:is([data-style="aurora"], [data-style="borealis"], [data-style="ribbons"]):nth-child(4n + 2) { --aur-at: calc(-9s / var(--look-speed, 1)); }
+.look:is([data-style="aurora"], [data-style="borealis"], [data-style="ribbons"]):nth-child(4n + 3) { --aur-at: calc(-17s / var(--look-speed, 1)); }
+.look:is([data-style="aurora"], [data-style="borealis"], [data-style="ribbons"]):nth-child(4n + 4) { --aur-at: calc(-26s / var(--look-speed, 1)); }
+
+/* Aurora: curtains. A far curtain in the second colour and a near one in the
+   seat's, each a seamless repeat across a span twice the frame, drifting
+   opposite ways at different speeds so their folds slide past each other,
+   and lengthening and shortening from the top on mismatched periods. Two
+   layers of the near curtain's brightest rays ride with it and flicker on
+   opacity, out of step. */
 .look[data-style="aurora"] .tile__look-dir > span {
-  left: var(--at-x);
-  width: var(--at-w);
-  top: 0;
-  background-position: 0 0;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+  inset: 0 auto 0 0;
+  width: 200%;
+  background-repeat: repeat-x;
+  background-size: 50% 100%;
   transform-origin: 50% 0;
 }
 .look[data-style="aurora"] .tile__look-dir > span:nth-child(1) {
-  --at-x: 26%;
-  --at-w: 84%;
-  height: 60%;
-  background-image: var(--look-curtain-b);
-  opacity: 0.8;
+  background-image: var(--look-curtain-far);
+  opacity: 0.7;
   animation:
-    lkAuroraSway calc(23s / var(--look-speed, 1)) ease-in-out calc(-7s / var(--look-speed, 1) + var(--aurora-at, 0s)) infinite alternate,
-    lkAuroraBreathe calc(17s / var(--look-speed, 1)) ease-in-out calc(-3s / var(--look-speed, 1) + var(--aurora-at, 0s)) infinite alternate;
+    lkAurDrift calc(150s / var(--look-speed, 1)) linear calc(-40s / var(--look-speed, 1) + var(--aur-at, 0s)) infinite reverse,
+    lkAurHang calc(19s / var(--look-speed, 1)) ease-in-out calc(-7s / var(--look-speed, 1) + var(--aur-at, 0s)) infinite alternate;
 }
 .look[data-style="aurora"] .tile__look-dir > span:nth-child(2) {
-  --at-x: -10%;
-  --at-w: 86%;
-  height: 74%;
-  background-image: var(--look-curtain-a);
-  --sway: -1;
+  background-image: var(--look-curtain-near);
   animation:
-    lkAuroraSway calc(17s / var(--look-speed, 1)) ease-in-out var(--aurora-at, 0s) infinite alternate,
-    lkAuroraBreathe calc(23s / var(--look-speed, 1)) ease-in-out calc(-11s / var(--look-speed, 1) + var(--aurora-at, 0s)) infinite alternate;
+    lkAurDrift calc(95s / var(--look-speed, 1)) linear var(--aur-at, 0s) infinite,
+    lkAurHang calc(23s / var(--look-speed, 1)) ease-in-out var(--aur-at, 0s) infinite alternate;
 }
-/* Each seat's sky is at its own point in the cycle. */
-.look[data-style="aurora"]:nth-child(4n + 2) { --aurora-at: calc(-5s / var(--look-speed, 1)); }
-.look[data-style="aurora"]:nth-child(4n + 3) { --aurora-at: calc(-10s / var(--look-speed, 1)); }
-.look[data-style="aurora"]:nth-child(4n + 4) { --aurora-at: calc(-15s / var(--look-speed, 1)); }
-@keyframes lkAuroraSway {
-  from { translate: calc(var(--sway, 1) * -7cqw) 0; }
-  to { translate: calc(var(--sway, 1) * 7cqw) 0; }
+.look[data-style="aurora"] .tile__look-dir > span:nth-child(3),
+.look[data-style="aurora"] .tile__look-dir > span:nth-child(4) {
+  background-image: var(--look-rays);
+  opacity: 0.5;
+  animation:
+    lkAurDrift calc(95s / var(--look-speed, 1)) linear var(--aur-at, 0s) infinite,
+    lkAurHang calc(23s / var(--look-speed, 1)) ease-in-out var(--aur-at, 0s) infinite alternate,
+    lkAurFlicker calc(3.7s / var(--look-speed, 1)) ease-in-out var(--aur-at, 0s) infinite alternate;
 }
-@keyframes lkAuroraBreathe {
-  from { scale: 1.04 0.86; }
-  to { scale: 0.98 1.1; }
+.look[data-style="aurora"] .tile__look-dir > span:nth-child(4) {
+  background-image: var(--look-rays-2);
+  animation-duration: calc(95s / var(--look-speed, 1)), calc(23s / var(--look-speed, 1)), calc(5.3s / var(--look-speed, 1));
+  animation-delay: var(--aur-at, 0s), var(--aur-at, 0s), calc(-2.1s / var(--look-speed, 1) + var(--aur-at, 0s));
 }
-/* Calm: both curtains hang still at full length. */
+@keyframes lkAurDrift {
+  from { translate: 0 0; }
+  to { translate: -50% 0; }
+}
+@keyframes lkAurHang {
+  from { scale: 1 0.95; }
+  to { scale: 1 1.05; }
+}
+@keyframes lkAurFlicker {
+  from { opacity: 0.1; }
+  to { opacity: 0.9; }
+}
+
+/* Borealis: the arch. One great arch of light from horizon to horizon with a
+   fainter, higher one in the second colour behind it, each rising and settling,
+   leaning a little and breathing on its own long period. Two layers of
+   bright stretches of the main arc ride with it and cross-fade, so light
+   seems to travel along the arc without anything moving fast. */
+.look[data-style="borealis"] .tile__look-dir > span {
+  left: -15%;
+  width: 130%;
+  top: 0;
+  height: 100%;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  transform-origin: 50% 100%;
+}
+.look[data-style="borealis"] .tile__look-dir > span:nth-child(1) {
+  background-image: var(--look-arc-2);
+  opacity: 0.6;
+  animation: lkAurBLean2 calc(41s / var(--look-speed, 1)) ease-in-out calc(-13s / var(--look-speed, 1) + var(--aur-at, 0s)) infinite alternate;
+}
+.look[data-style="borealis"] .tile__look-dir > span:nth-child(n + 2) {
+  animation:
+    lkAurBLean calc(29s / var(--look-speed, 1)) ease-in-out var(--aur-at, 0s) infinite alternate,
+    lkAurBreathe calc(13s / var(--look-speed, 1)) ease-in-out var(--aur-at, 0s) infinite alternate;
+}
+.look[data-style="borealis"] .tile__look-dir > span:nth-child(2) { background-image: var(--look-arc); }
+.look[data-style="borealis"] .tile__look-dir > span:nth-child(3) {
+  background-image: var(--look-knots);
+  opacity: 0.5;
+  animation-name: lkAurBLean, lkAurKnot;
+  animation-duration: calc(29s / var(--look-speed, 1)), calc(9s / var(--look-speed, 1));
+}
+.look[data-style="borealis"] .tile__look-dir > span:nth-child(4) {
+  background-image: var(--look-knots-2);
+  opacity: 0.5;
+  animation-name: lkAurBLean, lkAurKnot;
+  animation-duration: calc(29s / var(--look-speed, 1)), calc(12s / var(--look-speed, 1));
+  animation-delay: var(--aur-at, 0s), calc(-6s / var(--look-speed, 1) + var(--aur-at, 0s));
+}
+@keyframes lkAurBLean {
+  from { translate: -3cqw 0; scale: 1.02 0.93; rotate: -1.5deg; }
+  to { translate: 3cqw 0; scale: 0.98 1.05; rotate: 1.5deg; }
+}
+@keyframes lkAurBLean2 {
+  from { translate: 4cqw 2cqh; rotate: 2deg; }
+  to { translate: -4cqw -2cqh; rotate: -2deg; }
+}
+@keyframes lkAurBreathe {
+  from { opacity: 0.8; }
+  to { opacity: 1; }
+}
+@keyframes lkAurKnot {
+  0%, 25% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* Ribbons: over a star field. Faint stars fading toward the horizon, half
+   of them twinkling, under three twisting ribbons in the seat colour and the
+   second colour, each a seamless repeat across a span twice the frame,
+   drifting the same way at different speeds (nearer is faster) and swelling
+   on their own periods. */
+.look[data-style="ribbons"] .tile__look-dir > span {
+  inset: 0;
+}
+.look[data-style="ribbons"] .tile__look-dir > span:nth-child(-n + 2) {
+  -webkit-mask-image: linear-gradient(to bottom, #000 15%, transparent 75%);
+  mask-image: linear-gradient(to bottom, #000 15%, transparent 75%);
+}
+.look[data-style="ribbons"] .tile__look-dir > span:nth-child(1) {
+  background: var(--look-stars) 0 0 / 173px 173px repeat;
+  opacity: 0.8;
+}
+.look[data-style="ribbons"] .tile__look-dir > span:nth-child(2) {
+  background: var(--look-stars-2) 40px 70px / 229px 229px repeat;
+  opacity: 0.5;
+  animation: lkAurTwinkle calc(3.7s / var(--look-speed, 1)) ease-in-out var(--aur-at, 0s) infinite alternate;
+}
+.look[data-style="ribbons"] .tile__look-dir > span:nth-child(n + 3) {
+  inset: 0 auto 0 0;
+  width: 200%;
+  background-repeat: repeat-x;
+  background-size: 50% 100%;
+  transform-origin: 50% 60%;
+}
+.look[data-style="ribbons"] .tile__look-dir > span:nth-child(3) {
+  background-image: var(--look-ribbon-b);
+  opacity: 0.75;
+  animation:
+    lkAurDrift calc(113s / var(--look-speed, 1)) linear var(--aur-at, 0s) infinite,
+    lkAurSwell calc(17s / var(--look-speed, 1)) ease-in-out calc(-5s / var(--look-speed, 1) + var(--aur-at, 0s)) infinite alternate;
+}
+.look[data-style="ribbons"] .tile__look-dir > span:nth-child(4) {
+  background-image: var(--look-ribbon-a);
+  animation:
+    lkAurDrift calc(71s / var(--look-speed, 1)) linear calc(-30s / var(--look-speed, 1) + var(--aur-at, 0s)) infinite,
+    lkAurSwell calc(13s / var(--look-speed, 1)) ease-in-out var(--aur-at, 0s) infinite alternate;
+}
+.look[data-style="ribbons"] .tile__look-dir > span:nth-child(5) {
+  background-image: var(--look-ribbon-c);
+  opacity: 0.6;
+  animation:
+    lkAurDrift calc(89s / var(--look-speed, 1)) linear calc(-60s / var(--look-speed, 1) + var(--aur-at, 0s)) infinite,
+    lkAurSwell calc(11s / var(--look-speed, 1)) ease-in-out calc(-3s / var(--look-speed, 1) + var(--aur-at, 0s)) infinite alternate-reverse;
+}
+@keyframes lkAurSwell {
+  from { scale: 1 0.9; }
+  to { scale: 1 1.08; }
+}
+@keyframes lkAurTwinkle {
+  from { opacity: 0.15; }
+  to { opacity: 0.9; }
+}
+
+/* Calm, knocked out or reduced motion: every layer rests where it starts,
+   the flickering ones at half strength. */
 .app--still .look[data-style="aurora"] .tile__look-dir > span:nth-child(n),
-.tile--out.look[data-style="aurora"] .tile__look-dir > span:nth-child(n) {
+.app--still .look[data-style="borealis"] .tile__look-dir > span:nth-child(n),
+.app--still .look[data-style="ribbons"] .tile__look-dir > span:nth-child(n),
+.tile--out.look[data-style="aurora"] .tile__look-dir > span:nth-child(n),
+.tile--out.look[data-style="borealis"] .tile__look-dir > span:nth-child(n),
+.tile--out.look[data-style="ribbons"] .tile__look-dir > span:nth-child(n) {
   animation: none;
   translate: none;
   scale: none;
+  rotate: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .look[data-style="aurora"] .tile__look-dir > span:nth-child(n) {
+  .look[data-style="aurora"] .tile__look-dir > span:nth-child(n),
+  .look[data-style="borealis"] .tile__look-dir > span:nth-child(n),
+  .look[data-style="ribbons"] .tile__look-dir > span:nth-child(n) {
     animation: none;
     translate: none;
     scale: none;
+    rotate: none;
   }
 }
 

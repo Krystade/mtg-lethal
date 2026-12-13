@@ -81,10 +81,15 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "tartan", name: "Tartan", animated: false, layers: 0 },
   { id: "stained", name: "Stained glass", animated: true, layers: 2 },
   { id: "halftone", name: "Halftone", animated: false, layers: 0 },
-  // Both hang off the owner's edges (directional) and paint light too bright
-  // for the number, so their layers carry the hole (numberHole).
-  { id: "aurora", name: "Aurora", animated: true, layers: 2, directional: true, numberHole: true },
+  // Hangs off the owner's edge (directional) and paints light too bright for
+  // the number, so its layers carry the hole (numberHole).
   { id: "embers", name: "Embers", animated: true, layers: 7, directional: true, numberHole: true },
+  // Three night skies hung in the owner's frame (directional). All their light
+  // is clamped, so they need no hole. `aurora` is the curtains: the id is older
+  // than the redo, and saved looks keep it.
+  { id: "aurora", name: "Aurora", animated: true, layers: 4, directional: true },
+  { id: "borealis", name: "Borealis", animated: true, layers: 4, directional: true },
+  { id: "ribbons", name: "Ribbons", animated: true, layers: 5, directional: true },
 ];
 
 /** How the picker groups the styles. Every style sits in exactly one group (tested). */
@@ -92,7 +97,7 @@ export const STYLE_GROUPS: readonly { name: string; ids: readonly string[] }[] =
   { name: "Still", ids: ["solid", "fade", "stripe", "tartan", "halftone"] },
   {
     name: "Soft motion",
-    ids: ["lava", "tide", "pulse", "smoke", "stained", "aurora"],
+    ids: ["lava", "tide", "pulse", "smoke", "stained", "aurora", "borealis", "ribbons"],
   },
   {
     name: "Effects",
@@ -468,7 +473,7 @@ export function heartDataUri(colour: string, alpha = HEART_ALPHA): string {
  * to the base for that to show, so the colour gets its own wisps, veins,
  * sparkles, hearts, etch or tear slices.
  */
-export const SECOND_FEATURE = new Set(["smoke", "glitter", "hearts", "foil", "glitch"]);
+export const SECOND_FEATURE = new Set(["smoke", "glitter", "hearts", "foil", "glitch", "aurora", "borealis", "ribbons"]);
 
 /**
  * The second colour as itself, held inside the clamp. Its hue is kept (only
@@ -799,96 +804,311 @@ export function stoneFor(base: string): string {
 }
 
 /**
- * A colour pushed to a vivid light: saturated, then lifted toward white. Only
- * for flash colours -- painted where the number hole keeps them off the digits.
+ * A colour pushed to a vivid light: saturated, then lifted toward white. As
+ * is, only behind a number hole (Embers); the night skies clamp it (auroraSky).
  */
 function vividLight(colour: string, lift: number): string {
   return mixOklab(rotateHue(colour, 0, 0.3), "#ffffff", lift);
 }
 
 /**
- * Aurora's paint. The sky is the seat's colour pulled toward a deep night as
- * far as the life total allows (inside the clamp, it is the ground behind the
- * number). The curtains are light -- far too bright for a white number on
- * most seats -- so they are flash colours, painted only in the masked layers.
- * Curtain B is the seat's own hue turned a little round the wheel, or the
- * second colour as far as the mix lets it in.
+ * The night skies' paint (Aurora, Borealis, Ribbons). Nothing here is a
+ * flash colour: the light is the brightest the seat can afford against its
+ * night, so it may run behind the number and needs no hole -- the hole ate
+ * most of a four-seat tile. Against a night pulled this deep, even a white-ink
+ * seat's clamped light is ~5:1 brighter than the sky, which is what glows.
  */
-export function auroraInks(
+export function auroraSky(
   base: string,
   second: string | undefined,
   mixAmount: number,
-): { night: string; curtains: [string, string]; hems: [string, string]; crowns: [string, string] } {
-  // Turned a touch toward red as it darkens: a dark gold is olive, a dark
-  // amber is not.
-  const night = reachToward(base, mixOklab(rotateHue(base, -14), "#050814", 0.74), base);
-  const a = vividLight(base, 0.3);
-  const own = vividLight(rotateHue(base, 38), 0.3);
-  const b = second ? mixOklab(own, vividLight(second, 0.3), mixAmount) : own;
+): { night: string; horizon: string; a: string; b: string; crown: string; crownB: string; star: string } {
+  const night = withinInk(reachToward(base, mixOklab(rotateHue(base, -14), "#040713", 0.84), base), base);
+  const glow = (c: string) => withinInk(reachToward(night, vividLight(c, 0.2), base), base);
+  const turned = rotateHue(base, 40);
+  const other = second ? mixOklab(turned, second, mixAmount) : turned;
+  const a = glow(base);
+  const b = glow(other);
   return {
     night,
-    curtains: [a, b],
-    hems: [mixOklab(a, "#ffffff", 0.6), mixOklab(b, "#ffffff", 0.6)],
-    // A real aurora shifts hue up its height; the crown is the colour turned.
-    crowns: [rotateHue(a, -50, 0.1), rotateHue(b, -50, 0.1)],
+    horizon: withinInk(mixOklab(night, a, 0.22), base),
+    a,
+    b,
+    // A real aurora turns hue up its height; the crown is the colour turned.
+    crown: glow(rotateHue(base, -35)),
+    crownB: glow(rotateHue(other, -35)),
+    star: withinInk(reachToward(night, "#ffffff", base), base),
   };
 }
 
+const TAU = Math.PI * 2;
+const f1 = (n: number) => n.toFixed(1);
+const unit = (n: number) => Math.max(0, Math.min(1, n));
+
 /**
- * One aurora curtain: a sheet of light hanging from the top of its box with a
- * crisp, folded lower hem. Built from thin vertical rays that all end exactly
- * on the hem curve and fade upward over seeded, uneven lengths -- which is
- * both what makes the hem hard and what draws the fine striations. A slow
- * brightness wave across the width reads as the pleats of the fold. The hem
- * itself is a crisp bright line over a small glow blurred inside the SVG
- * (rasterised once, never a live filter). Stretched to its box.
+ * Smooth 1D noise in 0..1 that repeats exactly every W: a few sines of whole
+ * cycle counts at seeded phases, so a tiled image built on it has no seam.
  */
-export function curtainDataUri(colour: string, hem: string, crown: string, seed: number, hemAt: number): string {
-  const key = ["curtain", colour, hem, crown, seed, hemAt].join("|");
+function periodicNoise(rand: () => number, W: number, cycles: number[]): (x: number) => number {
+  const waves = cycles.map((k) => ({ k, p: rand() * TAU, a: 1 / k ** 0.6 }));
+  const total = waves.reduce((n, w) => n + w.a, 0);
+  return (x) => 0.5 + waves.reduce((n, w) => n + w.a * Math.sin((TAU * w.k * x) / W + w.p), 0) / (2 * total);
+}
+
+/** A curve y(x) across x0..x1 as path points, optionally traced backwards. */
+function curvePts(y: (x: number) => number, x0: number, x1: number, back = false): string {
+  const pts: string[] = [];
+  for (let x = x0; x <= x1 + 0.01; x += 4) pts.push(`${f1(x)} ${f1(y(x))}`);
+  if (back) pts.reverse();
+  return pts.join("L");
+}
+
+/** One sheet of aurora light: where its lower border runs and how it is lit. */
+interface Sheet {
+  id: string;
+  W: number;
+  H: number;
+  /** It repeats every W sideways: every shape and the noise are periodic in W. */
+  tiles: boolean;
+  edge: (x: number) => number;
+  /** How far the light rises off the border, in units: fixed, or varying along it (a ribbon). */
+  reach: number | ((x: number) => number);
+  /** Brightness along the border, 0..1. */
+  along: (x: number) => number;
+  light: string;
+  crown: string;
+  /** Rays: tall-stretched noise multiplied in at `depth`; `cut` keeps only the brightest. */
+  rays: { freq: string; seed: number; depth: number; cut: number };
+  /** Opacity of the bright border line and of the glow around it (0: none). */
+  hem: number;
+  glow: number;
+}
+
+/**
+ * One sheet of aurora light as SVG markup. The light rises off its lower
+ * border in thin bands that follow the border exactly, each fainter than the
+ * one below and turning to the crown colour as it climbs, blurred vertically
+ * into one smooth ramp: brightest all along the border and fading upward
+ * from every point of it, however the border folds. Rays come from noise
+ * stretched tall and multiplied in, so they are irregular in width and
+ * spacing -- evenly spaced strips beat into stripes. The border itself is a
+ * thin blurred line with a wider glow around it.
+ */
+function sheetMarkup(s: Sheet): string {
+  const { id, W, H, edge } = s;
+  const x0 = -24;
+  const x1 = W + 24;
+  const K = 14;
+  const r = s.reach;
+  const reach = typeof r === "number" ? () => r : r;
+  let total = 0;
+  for (let i = 0; i <= 40; i++) total += reach((W * i) / 40);
+  // The blur, lip and glow are sized from the mean band.
+  const step = total / 41 / K;
+  const grad = (gid: string, colour: string) => {
+    let stops = "";
+    for (let i = 0; i <= 40; i++) {
+      stops += `<stop offset='${(i / 40).toFixed(3)}' stop-color='${colour}' stop-opacity='${unit(s.along((W * i) / 40)).toFixed(3)}'/>`;
+    }
+    return `<linearGradient id='${gid}' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='${W}' y2='0' spreadMethod='${s.tiles ? "repeat" : "pad"}'>${stops}</linearGradient>`;
+  };
+  let lit = "";
+  let crowned = "";
+  for (let k = 0; k < K; k++) {
+    const t = k / K;
+    const band = `M${curvePts((x) => edge(x) - (k * reach(x)) / K, x0, x1)}L${curvePts((x) => edge(x) - ((k + 1) * reach(x)) / K, x0, x1, true)}Z`;
+    const op = (1 - t) ** 1.5;
+    const c = unit((t - 0.15) / 0.6);
+    const toCrown = c * c * (3 - 2 * c);
+    if (op * (1 - toCrown) > 0.01) lit += `<path d='${band}' fill-opacity='${(op * (1 - toCrown)).toFixed(3)}'/>`;
+    if (op * toCrown > 0.01) crowned += `<path d='${band}' fill-opacity='${(op * toCrown).toFixed(3)}'/>`;
+  }
+  const { freq, seed, depth, cut } = s.rays;
+  // Noise v (about 0.2..0.8) to contrast g about 0.5, then cut and rescaled.
+  const g = 2.4;
+  const row = `${(g / (1 - cut)).toFixed(3)} 0 0 0 ${((0.5 - 0.5 * g - cut) / (1 - cut)).toFixed(3)}`;
+  const rx = s.tiles ? 0 : -30;
+  const rw = s.tiles ? W : W + 60;
+  const lip = step * 0.6;
+  const edgeD = `M${curvePts(edge, x0, x1)}`;
+  const region = `filterUnits='userSpaceOnUse' x='-30' y='-30' width='${W + 60}' height='${H + 60}'`;
+  const defs =
+    grad(`${id}l`, s.light) +
+    grad(`${id}k`, s.crown) +
+    `<filter id='${id}f' filterUnits='userSpaceOnUse' x='${rx}' y='-30' width='${rw}' height='${H + 60}' color-interpolation-filters='sRGB'>` +
+    `<feGaussianBlur in='SourceGraphic' stdDeviation='0 ${f1(step * 0.9)}' result='s'/>` +
+    // Noise is the costly primitive to rasterise, so a sheet without rays skips it.
+    (depth > 0
+      ? `<feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='2' seed='${seed}' stitchTiles='stitch' result='t'/>` +
+        `<feColorMatrix in='t' type='matrix' values='${row} ${row} ${row} ${row}' result='n'/>` +
+        `<feComposite in='s' in2='n' operator='arithmetic' k1='${depth}' k2='${(1 - depth).toFixed(2)}' k3='0' k4='0'/>`
+      : "") +
+    `</filter>` +
+    `<clipPath id='${id}c'><path d='M${curvePts((x) => edge(x) + lip, x0, x1)}L${x1} -60L${x0} -60Z'/></clipPath>` +
+    `<filter id='${id}h' ${region}><feGaussianBlur stdDeviation='1.1'/></filter>` +
+    `<filter id='${id}g' ${region}><feGaussianBlur stdDeviation='${f1(step * 1.6)}'/></filter>`;
+  return (
+    defs +
+    (s.glow
+      ? `<path d='${edgeD}' fill='none' stroke='url(#${id}l)' stroke-width='${f1(step * 2.4)}' stroke-opacity='${s.glow}' filter='url(#${id}g)'/>`
+      : "") +
+    `<g clip-path='url(#${id}c)'><g filter='url(#${id}f)'>` +
+    `<g fill='url(#${id}l)'>${lit}</g><g fill='url(#${id}k)'>${crowned}</g></g></g>` +
+    (s.hem
+      ? `<path d='${edgeD}' fill='none' stroke='url(#${id}l)' stroke-width='1.8' stroke-opacity='${s.hem}' filter='url(#${id}h)'/>`
+      : "")
+  );
+}
+
+/** A sheet stretched over its box. */
+function sheetSvg(W: number, H: number, body: string): string {
+  return svgUrl(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}' preserveAspectRatio='none'>${body}</svg>`,
+  );
+}
+
+/**
+ * Aurora: a curtain of rayed light hanging across the sky, tiling sideways. Its
+ * lower border folds along a slow curve and is brightest where the sheet
+ * pleats edge-on; soft rays rise off it and turn to the crown colour as they
+ * fade. `shimmer` bakes only the brightest rays of the same curtain (its own
+ * noise seed per value), the layers whose opacity flickers.
+ */
+export function auroraCurtainUri(
+  light: string,
+  crown: string,
+  seed: number,
+  hemAt: number,
+  reach: number,
+  shimmer = 0,
+): string {
+  const key = ["aurora-curtain", light, crown, seed, hemAt, reach, shimmer].join("|");
   const hit = baked.get(key);
   if (hit) return hit;
-  const W = 240;
+  const W = 480;
+  const H = 320;
+  const rand = seeded(seed);
+  const [p1, p2] = [rand(), rand()].map((r) => r * TAU);
+  const pleat = periodicNoise(rand, W, [2, 3, 5, 8]);
+  const edge = (x: number) =>
+    H * hemAt + H * 0.06 * Math.sin((TAU * 2 * x) / W + p1) + H * 0.028 * Math.sin((TAU * 5 * x) / W + p2);
+  const body = sheetMarkup({
+    id: "c",
+    W,
+    H,
+    tiles: true,
+    edge,
+    reach: H * reach,
+    along: (x) => 0.22 + 0.78 * unit((pleat(x) - 0.2) / 0.6) ** 1.3,
+    light,
+    crown,
+    rays: shimmer
+      ? { freq: "0.1 0.006", seed: seed + 97 * shimmer, depth: 1, cut: 0.52 }
+      : { freq: "0.08 0.004", seed, depth: 0.36, cut: 0 },
+    hem: shimmer ? 0 : 0.9,
+    glow: shimmer ? 0 : 0.55,
+  });
+  return bake(key, sheetSvg(W, H, body));
+}
+
+/**
+ * Borealis: one great arch of light from horizon to horizon, the long-exposure kind: a
+ * clean bright lower border glowing a little below itself and a broad haze
+ * rising off it into the crown colour, both ends fading into the night. All
+ * glow, barely any rays. `knots` bakes only a few bright stretches of the
+ * same arc (its own pattern per value); cross-fading them moves light along it.
+ */
+export function auroraArcUri(
+  light: string,
+  crown: string,
+  seed: number,
+  lowAt: number,
+  bow: number,
+  reach: number,
+  knots = 0,
+): string {
+  const key = ["aurora-arc", light, crown, seed, lowAt, bow, reach, knots].join("|");
+  const hit = baked.get(key);
+  if (hit) return hit;
+  const W = 600;
   const H = 300;
   const rand = seeded(seed);
-  const f = (n: number) => n.toFixed(1);
-  const [p1, p2, p3] = [rand(), rand(), rand()].map((r) => r * Math.PI * 2);
-  const y = (x: number) =>
-    H * hemAt +
-    H * 0.1 * Math.sin((x / W) * Math.PI * 2 * 1.1 + p1) +
-    H * 0.045 * Math.sin((x / W) * Math.PI * 2 * 2.7 + p2);
-  // Ends taper, so the curtain reads as a sheet, not a band across the sky.
-  const end = (x: number) => Math.max(0, Math.min(1, x / (W * 0.18), (W - x) / (W * 0.18)));
-  // Pleats: where the sheet folds edge-on it is brighter.
-  const pleat = (x: number) => 0.45 + 0.55 * Math.abs(Math.sin((x / W) * Math.PI * 2 * 1.9 + p3)) ** 3;
-  let rays = "";
-  for (let x = 0; x < W; x += 1.3) {
-    const len = H * (0.34 + 0.36 * rand()) * (0.75 + 0.25 * pleat(x));
-    const o = (0.4 + 0.6 * rand()) * pleat(x) * end(x);
-    if (o < 0.02) continue;
-    rays += `<rect x='${f(x)}' y='${f(y(x) - len)}' width='1.8' height='${f(len)}' opacity='${o.toFixed(2)}'/>`;
+  const p1 = rand() * TAU;
+  const swell = periodicNoise(rand, W, [1, 2, 3, 5]);
+  const knot = periodicNoise(seeded(seed * 7 + knots), W, [3, 4, 6]);
+  const edge = (x: number) =>
+    H * lowAt - H * bow * Math.sin((Math.PI * x) / W) + H * 0.025 * Math.sin((TAU * 1.5 * x) / W + p1);
+  const taper = (x: number) => {
+    const t = unit(Math.min(x / (W * 0.16), (W - x) / (W * 0.16)));
+    return t * t * (3 - 2 * t);
+  };
+  const body = sheetMarkup({
+    id: "a",
+    W,
+    H,
+    tiles: false,
+    edge,
+    reach: H * reach * (knots ? 0.55 : 1),
+    along: knots
+      ? (x) => taper(x) * unit((knot(x) - 0.55) * 4)
+      : (x) => taper(x) * (0.5 + 0.5 * swell(x)),
+    light,
+    crown,
+    rays: { freq: "0.06 0.003", seed, depth: knots ? 0 : 0.3, cut: 0 },
+    hem: 0.85,
+    glow: 0.6,
+  });
+  return bake(key, sheetSvg(W, H, body));
+}
+
+/**
+ * Ribbons: a ribbon of light drifting across the sky, tiling sideways. It twists:
+ * where it turns edge-on it narrows and brightens, where it turns face-on it
+ * widens and dims. A bright lower border and light rising off it that fades
+ * out exactly at its top edge, however wide the ribbon is there. No rays: silk.
+ */
+export function auroraRibbonUri(light: string, crown: string, seed: number, centre: number, thick: number): string {
+  const key = ["aurora-ribbon", light, crown, seed, centre, thick].join("|");
+  const hit = baked.get(key);
+  if (hit) return hit;
+  const W = 480;
+  const H = 240;
+  const rand = seeded(seed);
+  const [p1, p2, p3] = [rand(), rand(), rand()].map((r) => r * TAU);
+  const mid = (x: number) =>
+    H * centre + H * 0.12 * Math.sin((TAU * x) / W + p1) + H * 0.05 * Math.sin((TAU * 2 * x) / W + p2);
+  const face = (x: number) => Math.abs(Math.cos((Math.PI * 3 * x) / W + p3));
+  const span = (x: number) => H * thick * (0.4 + 0.6 * face(x));
+  const body = sheetMarkup({
+    id: "r",
+    W,
+    H,
+    tiles: true,
+    edge: (x) => mid(x) + span(x) / 2,
+    reach: span,
+    along: (x) => 0.4 + 0.6 * (1 - face(x)) ** 1.5,
+    light,
+    crown,
+    rays: { freq: "0.07 0.006", seed, depth: 0, cut: 0 },
+    hem: 0.8,
+    glow: 0.45,
+  });
+  return bake(key, sheetSvg(W, H, body));
+}
+
+/** A sparse tile of stars: fine points of varied size and brightness, a few with a soft halo. */
+export function auroraStarsUri(colour: string, size: number, seed: number, count: number): string {
+  const rand = seeded(seed);
+  let body = "";
+  for (let i = 0; i < count; i++) {
+    const x = 2 + rand() * (size - 4);
+    const y = 2 + rand() * (size - 4);
+    const r = 0.35 + 0.75 * rand() ** 3;
+    const o = 0.3 + 0.7 * rand();
+    if (r > 0.75) body += `<circle cx='${f1(x)}' cy='${f1(y)}' r='${f1(r * 2.6)}' fill='${colour}' opacity='0.12'/>`;
+    body += `<circle cx='${f1(x)}' cy='${f1(y)}' r='${r.toFixed(2)}' fill='${colour}' opacity='${o.toFixed(2)}'/>`;
   }
-  let hemPath = "";
-  for (let x = 0; x <= W; x += 3) hemPath += `${x === 0 ? "M" : "L"}${f(x)} ${f(y(x))}`;
-  const svg =
-    `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}' preserveAspectRatio='none'>` +
-    `<defs><linearGradient id='r' x1='0' y1='0' x2='0' y2='1'>` +
-    `<stop offset='0' stop-color='${crown}' stop-opacity='0'/>` +
-    `<stop offset='0.4' stop-color='${crown}' stop-opacity='0.3'/>` +
-    `<stop offset='0.8' stop-color='${colour}' stop-opacity='0.6'/>` +
-    `<stop offset='0.97' stop-color='${hem}' stop-opacity='0.95'/>` +
-    `<stop offset='1' stop-color='${hem}'/></linearGradient>` +
-    `<linearGradient id='e' x1='0' y1='0' x2='1' y2='0'>` +
-    `<stop offset='0' stop-color='${hem}' stop-opacity='0'/><stop offset='0.2' stop-color='${hem}'/>` +
-    `<stop offset='0.8' stop-color='${hem}'/><stop offset='1' stop-color='${hem}' stop-opacity='0'/></linearGradient>` +
-    // Each ray maps the gradient onto its own box, so every one is brightest
-    // exactly at the hem. A sideways-only blur softens striations into silk.
-    `<filter id='s' x='-2%' y='0' width='104%' height='100%'><feGaussianBlur stdDeviation='0.9 0'/></filter>` +
-    `<filter id='b' x='-5%' y='-20%' width='110%' height='140%'><feGaussianBlur stdDeviation='2'/></filter></defs>` +
-    `<g fill='url(#r)' filter='url(#s)'>${rays}</g>` +
-    `<path d='${hemPath}' fill='none' stroke='${colour}' stroke-width='6' stroke-opacity='0.5' filter='url(#b)'/>` +
-    `<path d='${hemPath}' fill='none' stroke='url(#e)' stroke-width='1.4'/>` +
-    `</svg>`;
-  return bake(key, svgUrl(svg));
+  return svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}'>${body}</svg>`);
 }
 
 /**
@@ -1526,13 +1746,30 @@ function build(
     vars["--look-ray"] = ray;
     extra.push(ray);
   }
-  if (style.id === "aurora") {
-    const ink = auroraInks(base, colours[1], mixAmount);
-    vars["--look-night"] = ink.night;
-    vars["--look-curtain-a"] = curtainDataUri(ink.curtains[0], ink.hems[0], ink.crowns[0], 7, 0.84);
-    vars["--look-curtain-b"] = curtainDataUri(ink.curtains[1], ink.hems[1], ink.crowns[1], 19, 0.8);
-    extra.push(ink.night);
-    flash.push(...ink.curtains, ...ink.hems, ...ink.crowns);
+  if (style.id === "aurora" || style.id === "borealis" || style.id === "ribbons") {
+    const sky = auroraSky(base, colours[1], mixAmount);
+    vars["--look-night"] = sky.night;
+    vars["--look-horizon"] = sky.horizon;
+    if (style.id === "aurora") {
+      vars["--look-curtain-far"] = auroraCurtainUri(sky.b, sky.crownB, 19, 0.6, 0.5);
+      vars["--look-curtain-near"] = auroraCurtainUri(sky.a, sky.crown, 7, 0.8, 0.6);
+      vars["--look-rays"] = auroraCurtainUri(sky.a, sky.crown, 7, 0.8, 0.6, 1);
+      vars["--look-rays-2"] = auroraCurtainUri(sky.a, sky.crown, 7, 0.8, 0.6, 2);
+    }
+    if (style.id === "borealis") {
+      vars["--look-arc-2"] = auroraArcUri(sky.b, sky.crownB, 13, 0.9, 0.62, 0.3);
+      vars["--look-arc"] = auroraArcUri(sky.a, sky.crown, 5, 1.04, 0.62, 0.45);
+      vars["--look-knots"] = auroraArcUri(sky.a, sky.crown, 5, 1.04, 0.62, 0.45, 1);
+      vars["--look-knots-2"] = auroraArcUri(sky.a, sky.crown, 5, 1.04, 0.62, 0.45, 2);
+    }
+    if (style.id === "ribbons") {
+      vars["--look-stars"] = auroraStarsUri(sky.star, 173, 3, 22);
+      vars["--look-stars-2"] = auroraStarsUri(sky.star, 229, 9, 12);
+      vars["--look-ribbon-a"] = auroraRibbonUri(sky.a, sky.crown, 4, 0.6, 0.34);
+      vars["--look-ribbon-b"] = auroraRibbonUri(sky.b, sky.crownB, 11, 0.42, 0.3);
+      vars["--look-ribbon-c"] = auroraRibbonUri(sky.a, sky.crown, 23, 0.52, 0.2);
+    }
+    extra.push(sky.night, sky.horizon, sky.a, sky.b, sky.crown, sky.crownB, sky.star);
   }
   if (style.id === "embers") {
     const ink = emberInks(base, colours[1], mixAmount);
