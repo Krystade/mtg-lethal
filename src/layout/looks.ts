@@ -62,14 +62,11 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "solid", name: "Solid", animated: false, layers: 0 },
   { id: "fade", name: "Fade", animated: false, layers: 0 },
   { id: "stripe", name: "Stripes", animated: false, layers: 0 },
-  { id: "drift", name: "Drift", animated: true, layers: 2 },
   { id: "lava", name: "Lava", animated: true, layers: 3 },
-  { id: "nebula", name: "Nebula", animated: true, layers: 3 },
   { id: "tide", name: "Tide", animated: true, layers: 2 },
   { id: "pulse", name: "Pulse", animated: true, layers: 2 },
   // Smoke and Marble: the noise, and a layer for the second colour's wisps or veins.
   { id: "smoke", name: "Smoke", animated: true, layers: 2 },
-  { id: "marble", name: "Marble", animated: true, layers: 2 },
   { id: "glitter", name: "Glitter", animated: true, layers: 4, numberHole: true },
   { id: "hearts", name: "Hearts", animated: true, layers: 7, directional: true },
   { id: "foil", name: "Foil", animated: true, layers: 1 },
@@ -94,7 +91,7 @@ export const STYLE_GROUPS: readonly { name: string; ids: readonly string[] }[] =
   { name: "Still", ids: ["solid", "fade", "stripe", "tartan", "halftone"] },
   {
     name: "Soft motion",
-    ids: ["drift", "lava", "nebula", "tide", "pulse", "smoke", "marble", "stained", "aurora"],
+    ids: ["lava", "tide", "pulse", "smoke", "stained", "aurora"],
   },
   {
     name: "Effects",
@@ -470,7 +467,7 @@ export function heartDataUri(colour: string, alpha = HEART_ALPHA): string {
  * to the base for that to show, so the colour gets its own wisps, veins,
  * sparkles, hearts, etch or tear slices.
  */
-export const SECOND_FEATURE = new Set(["smoke", "marble", "glitter", "hearts", "foil", "glitch"]);
+export const SECOND_FEATURE = new Set(["smoke", "glitter", "hearts", "foil", "glitch"]);
 
 /**
  * The second colour as itself, held inside the clamp. Its hue is kept (only
@@ -496,24 +493,6 @@ export function wispDataUri(colour: string, seed: number): string {
       `<feColorMatrix type='matrix' values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 1 0'/>` +
       `<feComponentTransfer><feFuncA type='table' tableValues='${WISP_TABLE}'/></feComponentTransfer>` +
       `</filter><rect width='520' height='520' filter='url(#w)'/></svg>`,
-  );
-}
-
-/**
- * Marble's veins: the noise field's contour at its middle value, a long
- * meandering line that branches the way veins through stone do. The alpha
- * table is zero except for a narrow peak at 0.5.
- */
-export const VEIN_TABLE = "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.35 1 0.35 0 0 0 0 0 0 0 0 0 0 0 0 0 0";
-export function veinDataUri(colour: string, seed: number): string {
-  const [r, g, b] = channels(colour);
-  return svgUrl(
-    `<svg xmlns='http://www.w3.org/2000/svg' width='520' height='520'>` +
-      `<filter id='v' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>` +
-      `<feTurbulence type='fractalNoise' baseFrequency='0.005 0.011' numOctaves='5' seed='${seed}'/>` +
-      `<feColorMatrix type='matrix' values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 1 0'/>` +
-      `<feComponentTransfer><feFuncA type='table' tableValues='${VEIN_TABLE}'/></feComponentTransfer>` +
-      `</filter><rect width='520' height='520' filter='url(#v)'/></svg>`,
   );
 }
 
@@ -1227,7 +1206,12 @@ function tokenToHex(token: string): string | null {
  * instead of failing to parse and dropping to the bare seat colour. Add an
  * entry in the same change that removes a style from LOOK_STYLES.
  */
-export const STYLE_ALIASES = new Map<string, string>();
+export const STYLE_ALIASES = new Map<string, string>([
+  // 2026-12-12: Drift and Nebula looked the same as Lava, Marble the same as Smoke.
+  ["drift", "lava"],
+  ["nebula", "lava"],
+  ["marble", "smoke"],
+]);
 
 export function parseLookId(
   id: string,
@@ -1349,7 +1333,6 @@ function build(
     "--look-hi": hi,
   };
   if (style.id === "smoke") vars["--look-noise"] = noiseDataUri(hi, 0.022, 4, 11, 0.78);
-  if (style.id === "marble") vars["--look-noise"] = noiseDataUri(hi, 0.014, 5, 3, 0.88);
   // Colours a style paints beyond base, lo and hi. Each one is derived inside
   // the contrast clamp and listed here so looks.test.ts checks it.
   const extra: string[] = [];
@@ -1361,7 +1344,6 @@ function build(
     extra.push(two);
   }
   if (two && style.id === "smoke") vars["--look-wisps"] = wispDataUri(two, 23);
-  if (two && style.id === "marble") vars["--look-veins"] = veinDataUri(two, 9);
   if (style.id === "glitter") {
     const g = glitterInks(base, lo, hi);
     vars["--look-ground"] = g.ground;

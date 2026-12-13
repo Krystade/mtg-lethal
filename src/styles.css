@@ -2110,33 +2110,11 @@ input[type="text"] {
   background-position: 78% 82%, 0 0;
 }
 
-/* --- animated ---
-   Every style moves by translation, scale or noise. Nothing rotates: a
-   rotating element has a fixed pivot the eye locks onto, which reads
-   mechanical. Periods within a style are deliberately mismatched so the
-   composite never resolves into a visible loop. */
 
-.look[data-style="drift"] .tile__look span {
-  width: 150%;
-  height: 150%;
-  border-radius: 50%;
-}
-.look[data-style="drift"] .tile__look span:nth-child(1) {
-  background: radial-gradient(circle, var(--look-hi) 0%, transparent 62%);
-  animation: lkDrift1 calc(16s / var(--look-speed, 1)) ease-in-out infinite;
-}
-.look[data-style="drift"] .tile__look span:nth-child(2) {
-  background: radial-gradient(circle, var(--look-lo) 0%, transparent 62%);
-  animation: lkDrift2 calc(23s / var(--look-speed, 1)) ease-in-out infinite;
-}
-@keyframes lkDrift1 {
-  0%, 100% { transform: translate(-25%, -20%); }
-  50% { transform: translate(10%, 15%); }
-}
-@keyframes lkDrift2 {
-  0%, 100% { transform: translate(15%, 20%); }
-  50% { transform: translate(-20%, -15%); }
-}
+
+
+
+
 
 .look[data-style="lava"] .tile__look span {
   width: 190%;
@@ -2170,36 +2148,13 @@ input[type="text"] {
   50% { transform: translate(-10%, 25%); }
 }
 
-.look[data-style="nebula"] .tile__look span {
-  width: 120%;
-  height: 120%;
-  border-radius: 50%;
-}
-.look[data-style="nebula"] .tile__look span:nth-child(1) {
-  background: radial-gradient(circle, var(--look-hi) 0%, transparent 55%);
-  animation: lkNeb1 calc(23s / var(--look-speed, 1)) ease-in-out infinite;
-}
-.look[data-style="nebula"] .tile__look span:nth-child(2) {
-  background: radial-gradient(circle, var(--look-lo) 0%, transparent 55%);
-  animation: lkNeb2 calc(31s / var(--look-speed, 1)) ease-in-out infinite;
-}
-.look[data-style="nebula"] .tile__look span:nth-child(3) {
-  background: radial-gradient(circle, var(--look-hi) 0%, transparent 45%);
-  animation: lkNeb3 calc(37s / var(--look-speed, 1)) ease-in-out infinite;
-  opacity: 0.5;
-}
-@keyframes lkNeb1 {
-  0%, 100% { transform: translate(-30%, -30%) scale(1); }
-  50% { transform: translate(20%, 10%) scale(1.25); }
-}
-@keyframes lkNeb2 {
-  0%, 100% { transform: translate(25%, 15%) scale(1.15); }
-  50% { transform: translate(-15%, -25%) scale(0.9); }
-}
-@keyframes lkNeb3 {
-  0%, 100% { transform: translate(5%, 30%) scale(0.9); }
-  50% { transform: translate(-25%, -10%) scale(1.2); }
-}
+
+
+
+
+
+
+
 
 .look[data-style="tide"] .tile__look span {
   left: -25%;
@@ -2254,8 +2209,7 @@ input[type="text"] {
 
 /* Noise is a pre-rasterised image, not a live filter: a live feTurbulence
    recomputes every frame, which boils in place instead of drifting. */
-.look[data-style="smoke"] .tile__look span,
-.look[data-style="marble"] .tile__look span {
+.look[data-style="smoke"] .tile__look span {
   left: -50%;
   top: -50%;
   width: 200%;
@@ -2272,23 +2226,16 @@ input[type="text"] {
   opacity: 0.62;
   animation: lkSmoke calc(46s / var(--look-speed, 1)) ease-in-out infinite;
 }
-.look[data-style="marble"] .tile__look span {
-  opacity: 0.68;
-  animation: lkMarble calc(60s / var(--look-speed, 1)) ease-in-out infinite;
-}
-/* The second colour's own layer: wisps through the smoke, veins through the
-   marble, drifting on a period of their own. With one colour it has no image
+
+/* The second colour's own layer: wisps through the smoke,
+   drifting on a period of their own. With one colour it has no image
    and paints nothing. */
 .look[data-style="smoke"] .tile__look span:nth-child(2) {
   background-image: var(--look-wisps, none);
   opacity: 0.7;
   animation: lkWisp calc(34s / var(--look-speed, 1)) ease-in-out calc(-9s / var(--look-speed, 1)) infinite;
 }
-.look[data-style="marble"] .tile__look span:nth-child(2) {
-  background-image: var(--look-veins, none);
-  opacity: 0.95;
-  animation: lkMarble calc(60s / var(--look-speed, 1)) ease-in-out infinite;
-}
+
 @keyframes lkWisp {
   0%, 100% { transform: translate(0, 0) scale(1.05); }
   50% { transform: translate(-7%, 4%) scale(1.14); }
@@ -2297,10 +2244,7 @@ input[type="text"] {
   0%, 100% { transform: translate(0, 0) scale(1); }
   50% { transform: translate(6%, -5%) scale(1.12); }
 }
-@keyframes lkMarble {
-  0%, 100% { transform: scale(1) translate(0, 0); }
-  50% { transform: scale(1.16) translate(-3%, 2%); }
-}
+
 
 /* Glitter: a bed of facets on the tile itself, and four bright layers above it.
 

@@ -11,7 +11,6 @@ import {
   ETCH_CONTRAST,
   SECOND_FEATURE,
   SECOND_HEART_ALPHA,
-  VEIN_TABLE,
   WISP_TABLE,
   foilEtch,
   glitchInks,
@@ -486,17 +485,13 @@ describe("second colour", () => {
     expect(css).toMatch(/data-style="smoke"\] \.tile__look span:nth-child\(2\) \{\s*background-image: var\(--look-wisps, none\)/);
   });
 
-  it("marble: veins along the noise's middle contour, in the second colour", () => {
-    const l = resolveLook("gold~purple-marble", "#000");
-    expect(l.layers).toBe(2);
-    const svg = svgOf(l.vars["--look-veins"]);
-    expect(svg).toContain(channels3(l.vars["--look-two"]));
-    expect(svg).toContain(`tableValues='${VEIN_TABLE}'`);
-    // A narrow peak at the middle and nothing elsewhere: lines, not a cloud.
-    const t = VEIN_TABLE.split(" ").map(Number);
-    expect(t.indexOf(1)).toBe((t.length - 1) / 2);
-    expect(t.filter((x) => x > 0).length).toBeLessThanOrEqual(3);
-    expect(css).toMatch(/data-style="marble"\] \.tile__look span:nth-child\(2\) \{\s*background-image: var\(--look-veins, none\)/);
+  it("cut styles open as their survivor, colours kept (Drift/Nebula -> Lava, Marble -> Smoke)", () => {
+    for (const [old, now] of [["drift", "lava"], ["nebula", "lava"], ["marble", "smoke"]]) {
+      const was = resolveLook(`gold~purple@40-${old}`, "#000");
+      const is = resolveLook(`gold~purple@40-${now}`, "#000");
+      expect(was.id).toBe(is.id);
+      expect(was.vars).toEqual(is.vars);
+    }
   });
 
   it("glitter: second-colour facets in the bed and a fleck tile of its own behind the hole", () => {

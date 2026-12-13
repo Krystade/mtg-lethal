@@ -86,7 +86,7 @@ describe("resolveLook — shape", () => {
 
   it("reports how many layers the style renders", () => {
     expect(resolveLook("blue", "#000").layers).toBe(0);
-    expect(resolveLook("blue-drift", "#000").layers).toBe(2);
+    expect(resolveLook("blue-tide", "#000").layers).toBe(2);
     expect(resolveLook("blue-lava", "#000").layers).toBe(3);
   });
 
