@@ -185,6 +185,11 @@ function linearToSrgb(c: number): number {
   return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
 }
 
+/** A colour in OKLCH: lightness, chroma and hue in turns. */
+export function oklchOf(hex: string): { l: number; c: number; h: number } {
+  return toOklch(hex);
+}
+
 function toOklch(hex: string): { l: number; c: number; h: number } {
   const [r, g, b] = rgb(hex).map((v) => srgbToLinear(v / 255));
   const l_ = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);

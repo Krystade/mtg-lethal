@@ -2889,42 +2889,52 @@ input[type="text"] {
   transform: var(--pose);
 }
 
-/* Stained glass: panes of the seat's colours in dark leading, one baked SVG
-   stretched over the tile, and a broad soft shaft of light drifting slowly
-   back and forth across it. Only the shaft's transform moves. */
+/* Stained glass, Tiffany style: a dozen big panes of the seat's jewel glass
+   in curving dark leading, one baked SVG stretched over the tile (looks.ts),
+   and two broad pools of light wandering across it, the way sun moves
+   through a window as clouds pass. Only transform and opacity move. */
 .look[data-style="stained"] {
   background: var(--look-glass) 0 0 / 100% 100% no-repeat, var(--look-base);
 }
 .look[data-style="stained"] .tile__look span {
+  left: -30%;
   top: 0;
-  bottom: 0;
-  left: -100%;
-  width: 300%;
-  background: linear-gradient(
-    110deg,
-    transparent 36%,
-    color-mix(in srgb, var(--look-sheen) 50%, transparent) 50%,
-    transparent 64%
+  width: 160%;
+  height: 100%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--look-sheen) 55%, transparent) 0%,
+    color-mix(in srgb, var(--look-sheen) 20%, transparent) 55%,
+    transparent 100%
   );
-  transform: translateX(-30%);
-  animation: lkStained calc(17s / var(--look-speed, 1)) ease-in-out infinite alternate;
 }
-.look[data-style="stained"]:nth-child(2n) .tile__look span { animation-delay: calc(-6s / var(--look-speed, 1)); }
-.look[data-style="stained"]:nth-child(3n) .tile__look span { animation-delay: calc(-11s / var(--look-speed, 1)); }
-@keyframes lkStained {
-  from { transform: translateX(-30%); }
-  to { transform: translateX(30%); }
+.look[data-style="stained"] .tile__look span:nth-child(1) {
+  animation: lkStainedA calc(19s / var(--look-speed, 1)) ease-in-out infinite alternate;
 }
-/* Calm: the shaft resting across one corner. */
+.look[data-style="stained"] .tile__look span:nth-child(2) {
+  opacity: 0.7;
+  animation: lkStainedB calc(27s / var(--look-speed, 1)) ease-in-out infinite alternate;
+}
+.look[data-style="stained"]:nth-child(2n) .tile__look span { animation-delay: calc(-7s / var(--look-speed, 1)); }
+.look[data-style="stained"]:nth-child(3n) .tile__look span { animation-delay: calc(-12s / var(--look-speed, 1)); }
+@keyframes lkStainedA {
+  from { transform: translate(-14%, -34%) scale(0.8); }
+  to { transform: translate(12%, 30%) scale(1); }
+}
+@keyframes lkStainedB {
+  from { transform: translate(16%, 36%) scale(0.7); opacity: 0.35; }
+  to { transform: translate(-12%, -28%) scale(0.9); opacity: 0.8; }
+}
+/* Calm: the pools resting over one side. */
 .app--still .look[data-style="stained"] .tile__look span:nth-child(n),
 .tile--out.look[data-style="stained"] .tile__look span:nth-child(n) {
   animation: none;
-  transform: translateX(-18%);
+  transform: translate(-6%, -12%) scale(0.9);
 }
 @media (prefers-reduced-motion: reduce) {
   .look[data-style="stained"] .tile__look span:nth-child(n) {
     animation: none;
-    transform: translateX(-18%);
+    transform: translate(-6%, -12%) scale(0.9);
   }
 }
 

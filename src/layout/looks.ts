@@ -1,6 +1,7 @@
 import {
   PLAYER_COLORS,
   contrastRatio,
+  oklchOf,
   hueDirection,
   mix,
   mixOklab,
@@ -78,7 +79,7 @@ export const LOOK_STYLES: LookStyle[] = [
   // scanline. Unturned, on a side seat it tore across the number instead.
   { id: "glitch", name: "Glitch", animated: true, layers: 4, directional: true },
   { id: "tartan", name: "Tartan", animated: false, layers: 0 },
-  { id: "stained", name: "Stained glass", animated: true, layers: 1 },
+  { id: "stained", name: "Stained glass", animated: true, layers: 2 },
   { id: "halftone", name: "Halftone", animated: false, layers: 0 },
   // Both hang off the owner's edges (directional) and paint light too bright
   // for the number, so their layers carry the hole (numberHole).
@@ -1012,23 +1013,12 @@ export function tartanDataUri(base: string, lo: string, hi: string): { uri: stri
 export const GLASS_BOX: [number, number] = [240, 400];
 
 /**
- * A window's worth of glass panes: a Voronoi diagram of seeded points on a
- * jittered grid, so panes come out irregular but evenly sized -- no slivers,
- * no giant pane. Each cell is the box clipped by the perpendicular bisector
- * to every other point (fine for a few dozen points, and computed once).
- * `second` marks about a third of the panes, scattered, for the second colour.
+ * Each site's Voronoi cell inside the convex polygon `start`: the polygon
+ * clipped by the perpendicular bisector to every other site.
  */
-export function glassPanes(seed: number, cols: number, rows: number): { pts: [number, number][]; second: boolean; shade: number }[] {
-  const rand = seeded(seed);
-  const [W, H] = GLASS_BOX;
-  const sites: [number, number][] = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      sites.push([((c + 0.15 + rand() * 0.7) * W) / cols, ((r + 0.15 + rand() * 0.7) * H) / rows]);
-    }
-  }
+function clipCells(sites: [number, number][], start: [number, number][]): [number, number][][] {
   return sites.map(([sx, sy], i) => {
-    let poly: [number, number][] = [[0, 0], [W, 0], [W, H], [0, H]];
+    let poly = start;
     sites.forEach(([tx, ty], j) => {
       if (j === i || poly.length === 0) return;
       // Keep the half-plane nearer this site: (p - mid) . (t - s) <= 0.
@@ -1048,80 +1038,194 @@ export function glassPanes(seed: number, cols: number, rows: number): { pts: [nu
       });
       poly = out;
     });
-    return { pts: poly, second: rand() < 0.34, shade: rand() };
+    return poly;
   });
 }
 
-const PANES = glassPanes(7, 5, 9);
-
-/**
- * Stained glass's paint. The panes are the seat's colour pushed richer, its
- * shadow and the shade between; the second colour's panes are the highlight
- * and a neighbour of it on the wheel -- never a blend of the two colours, nor
- * a darkened highlight: across the wheel a blend goes to mud, and darkened
- * yellow goes olive. `lo` must be the seat's OWN shadow, not the two-colour
- * blend, for the same reason. Each pane also has a lit
- * corner, reached toward white as far as the seat allows, so it reads as
- * glass with light behind it rather than flat paint. The leading is reached
- * toward near-black only as far as the life total allows: all the way under
- * a white number; on gold it stops at a dark bronze the black number still
- * reads against. Every one is clamped: panes and leading run behind the number.
- */
-export function glassInks(
-  base: string,
-  lo: string,
-  hi: string,
-): { own: string[]; second: string[]; lit: Record<string, string>; leading: string; sheen: string } {
-  const rich = (c: string, deg = 0) => withinInk(rotateHue(c, deg, 0.14), base);
-  const own = [rich(base), lo, withinInk(mixOklab(base, lo, 0.5), base), rich(base, -12)];
-  const second = [rich(hi), rich(hi, -10)];
-  const lit: Record<string, string> = {};
-  for (const c of [...own, ...second]) lit[c] = mixOklab(c, reachToward(c, "#ffffff", base), 0.5);
-  return {
-    own,
-    second,
-    lit,
-    leading: reachToward(lo, mixOklab(lo, "#000000", 0.85), base),
-    sheen: reachToward(hi, "#ffffff", base),
-  };
+/** One colour of glass with light behind it: bright where it is lit, its body, and darker by the leading. */
+interface Glass {
+  glow: string;
+  mid: string;
+  edge: string;
 }
 
-/**
- * The panes and their leading as one SVG, stretched over the tile (no repeat,
- * no seams). Each pane is a gradient from its lit corner to its own colour,
- * both ends inside the clamp; corners alternate so the light is not one flat
- * direction across the window.
- */
-export function glassDataUri(ink: { own: string[]; second: string[]; lit: Record<string, string>; leading: string }): {
-  uri: string;
+/** Stained glass's paint (see jewelInks). */
+export interface JewelInks {
+  own: Glass;
+  alt: Glass;
+  acc: Glass;
+  /** The seat's glass pushed the way that gains contrast, for variety without mud. */
+  far: Glass;
+  leading: string;
+  /** The rounded top of the lead came, a thin lighter line down its middle. */
+  came: string;
+  sheen: string;
   colours: string[];
-} {
-  const { own, second, lit, leading } = ink;
-  const used = new Set<string>([leading]);
-  const f = (n: number) => n.toFixed(1);
-  let defs = "";
-  let body = "";
-  PANES.forEach((pane, i) => {
-    const set = pane.second ? second : own;
-    const fill = set[Math.floor(pane.shade * set.length)];
-    used.add(fill).add(lit[fill]);
-    const [x1, y1, x2, y2] = i % 2 ? [0, 0, 0.8, 1] : [1, 0, 0.2, 1];
-    defs += `<linearGradient id='p${i}' x1='${x1}' y1='${y1}' x2='${x2}' y2='${y2}'><stop offset='0' stop-color='${lit[fill]}'/><stop offset='0.7' stop-color='${fill}'/></linearGradient>`;
-    body += `<polygon points='${pane.pts.map(([x, y]) => `${f(x)} ${f(y)}`).join(" ")}' fill='url(#p${i})'/>`;
+}
+
+/**
+ * Jewel glass from the seat's colour: the seat pushed richer (own), a
+ * neighbour of it on the wheel (alt), an accent that is the second colour
+ * when one is chosen, else the seat turned the other way (amber on gold, teal
+ * on blue), and a far glass for variety. Every glass is lit and shaded only
+ * as far as the life total allows, and the leading goes as near black as it can.
+ */
+export function jewelInks(base: string, lo: string, hi: string, second?: string): JewelInks {
+  const fromBrown = (c: string) => brownDistance(c);
+  const rich = (c: string, deg = 0, sat = 0.18) => withinInk(rotateHue(c, deg, sat), base);
+  // Lit glass is saturated before it is lifted, and its shade stops well
+  // short of black: lifting straight toward white greyed deep glass to dusty
+  // mauve, and near-black edges read as wine-brown.
+  const glass = (mid: string): Glass => ({
+    glow: mixOklab(mid, reachToward(mid, vividLight(mid, 0.35), base), 0.75),
+    mid,
+    // Amber shades only a little: any deeper and it is brown.
+    edge: mixOklab(mid, reachToward(mid, mixOklab(rotateHue(mid, -12, 0.25), "#000000", 0.6), base), fromBrown(mid) < 0.08 ? 0.3 : 0.5),
   });
-  const key = ["glass", ...used].join("|");
+  const own = glass(rich(base));
+  const alt = glass(rich(base, 14, 0.2));
+  // A second colour the white number forces darker turns toward red: dark yellow reads amber, not olive.
+  const darkened = (c: string) => textOn(base) === "#ffffff" && contrastRatio("#ffffff", c) < MIN_CONTRAST;
+  const acc = glass(second ? rich(second, darkened(second) ? -14 : 0, 0.15) : rich(base, -32, 0.22));
+  // The far glass moves the way that gains contrast: deeper under a white
+  // number, paler under a black one. Deep glass only stays a jewel away from
+  // orange (dark orange is brown), so it turns whichever way lands further from it.
+  const whiteInk = textOn(base) === "#ffffff";
+  const deep = (deg: number) => withinInk(mixOklab(rotateHue(own.mid, deg, 0.2), "#000000", 0.25), base);
+  const far = glass(
+    whiteInk
+      ? [deep(36), deep(-36)].sort((a, b) => fromBrown(b) - fromBrown(a))[0]
+      : mixOklab(own.mid, reachToward(own.mid, "#fffbe8", base), 0.35),
+  );
+  const leading = reachToward(lo, mixOklab(lo, "#000000", 0.88), base);
+  const came = withinInk(mixOklab(leading, own.mid, 0.4), base);
+  const sheen = reachToward(hi, "#ffffff", base);
+  const colours = [own, alt, acc, far].flatMap((g) => [g.glow, g.mid, g.edge]);
+  return { own, alt, acc, far, leading, came, sheen, colours: [...new Set([...colours, leading, came, sheen])] };
+}
+
+/** How far round the wheel, in turns (0..0.5), a colour sits from orange: where darkened glass reads brown. */
+export function brownDistance(c: string): number {
+  return Math.abs(((oklchOf(c).h - 0.17 + 1.5) % 1) - 0.5);
+}
+
+const n1 = (n: number) => n.toFixed(1);
+const at = ([x, y]: [number, number]) => `${n1(x)} ${n1(y)}`;
+
+/** A pane's gradient: lit a little off its middle, darkening toward its leading. */
+function paneGradient(id: string, g: Glass, cx = 0.42, cy = 0.38): string {
+  return (
+    `<radialGradient id='${id}' cx='${cx}' cy='${cy}' r='0.85'>` +
+    `<stop offset='0' stop-color='${g.glow}'/><stop offset='0.6' stop-color='${g.mid}'/><stop offset='1' stop-color='${g.edge}'/></radialGradient>`
+  );
+}
+
+/** Streaky cathedral glass: soft noise in the sheen colour, laid over the panes and under the leading. */
+function glassTexture(id: string, colour: string, freq: string, seed: number): string {
+  const [r, g, b] = channels(colour);
+  return (
+    `<filter id='${id}' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>` +
+    `<feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='3' seed='${seed}'/>` +
+    `<feColorMatrix type='matrix' values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 2.6 -1.2'/></filter>`
+  );
+}
+
+/** The leading over every pane edge in `d`: a dark came with a thin lit line down its middle, a fixed width in px. */
+function leadPass(d: string, ink: JewelInks, width: number): string {
+  const v = `vector-effect='non-scaling-stroke'`;
+  return (
+    `<g fill='none' stroke-linejoin='round' stroke-linecap='round'>` +
+    `<path d='${d}' stroke='${ink.leading}' stroke-width='${width}' ${v}/>` +
+    `<path d='${d}' stroke='${ink.came}' stroke-width='${(width * 0.28).toFixed(2)}' ${v}/></g>`
+  );
+}
+
+/**
+ * Stained glass's panes: a few large Tiffany pieces. A Voronoi diagram worked in a
+ * sheared, squashed space, so the cells come back long and leaning one way
+ * like cut opalescent glass, and every inner edge is then bent into a gentle
+ * S. A shared edge is bent the same way from both sides: its curve is seeded
+ * from its two endpoints, in a fixed order.
+ */
+export function tiffanyPanes(seed: number): { d: string; tone: number }[] {
+  const rand = seeded(seed);
   const [W, H] = GLASS_BOX;
-  const uri =
-    baked.get(key) ??
-    bake(
-      key,
-      svgUrl(
-        `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}' preserveAspectRatio='none'>` +
-          `<defs>${defs}</defs><g stroke='${leading}' stroke-width='3' stroke-linejoin='round'>${body}</g>` +
-          `<rect width='${W}' height='${H}' fill='none' stroke='${leading}' stroke-width='5'/></svg>`,
-      ),
-    );
-  return { uri, colours: [...used] };
+  const [c, s, sq] = [Math.cos(0.62), Math.sin(0.62), 1.9];
+  const T = ([x, y]: [number, number]): [number, number] => [x * c + y * s, (-x * s + y * c) * sq];
+  const back = ([u, v]: [number, number]): [number, number] => [u * c - (v / sq) * s, u * s + (v / sq) * c];
+  const sites: [number, number][] = [];
+  const [cols, rows] = [3, 4];
+  for (let r = 0; r < rows; r++)
+    for (let k = 0; k < cols; k++)
+      sites.push([((k + 0.2 + rand() * 0.6) * W) / cols, ((r + 0.2 + rand() * 0.6) * H) / rows]);
+  const box: [number, number][] = [[0, 0], [W, 0], [W, H], [0, H]];
+  const cells = clipCells(sites.map(T), box.map(T)).map((p) => p.map(back));
+  const key = ([x, y]: [number, number]) => `${Math.round(x * 2)},${Math.round(y * 2)}`;
+  const edge = (a: [number, number], b: [number, number]) => [key(a), key(b)].sort().join("|");
+  const onBox = (a: [number, number], b: [number, number]) =>
+    [0, W].some((x) => Math.abs(a[0] - x) < 0.5 && Math.abs(b[0] - x) < 0.5) ||
+    [0, H].some((y) => Math.abs(a[1] - y) < 0.5 && Math.abs(b[1] - y) < 0.5);
+  const bend = (a: [number, number], b: [number, number]): string => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (onBox(a, b) || len < 14) return `L${at(b)}`;
+    const forward = key(a) < key(b);
+    const [p, q] = forward ? [a, b] : [b, a];
+    let h = 7;
+    for (const ch of edge(a, b)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+    const r = seeded(h);
+    const [k1, k2] = [(r() - 0.5) * 0.5, (r() - 0.5) * 0.5];
+    const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+    const c1: [number, number] = [p[0] + dx / 3 - dy * k1, p[1] + dy / 3 + dx * k1];
+    const c2: [number, number] = [p[0] + (2 * dx) / 3 - dy * k2, p[1] + (2 * dy) / 3 + dx * k2];
+    return forward ? `C${at(c1)} ${at(c2)} ${at(q)}` : `C${at(c2)} ${at(c1)} ${at(p)}`;
+  };
+  // Neighbours share an edge; no two touching panes get the same glass.
+  const edges = cells.map((p) => new Set(p.map((v, i) => edge(v, p[(i + 1) % p.length]))));
+  const touching = (i: number, j: number) => [...edges[i]].some((e) => edges[j].has(e));
+  const tone: number[] = cells.map(() => -1);
+  const order = cells.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  let accents = 0;
+  for (const i of order) {
+    const taken = new Set(cells.map((_, j) => (j !== i && touching(i, j) ? tone[j] : -1)));
+    if (accents < 3 && !taken.has(2)) {
+      tone[i] = 2;
+      accents++;
+      continue;
+    }
+    tone[i] = [0, 1, 3, 2].find((t) => !taken.has(t)) ?? 0;
+  }
+  return cells.map((p, i) => ({
+    d: `M${at(p[0])}` + p.map((v, k) => bend(v, p[(k + 1) % p.length])).join("") + "Z",
+    tone: tone[i],
+  }));
+}
+
+const TIFFANY = tiffanyPanes(11);
+
+/** Stained glass: a dozen big opalescent panes in curving leading, Tiffany-style, stretched over the tile. */
+export function tiffanyDataUri(ink: JewelInks): string {
+  const key = ["tiffany", ...ink.colours].join("|");
+  const hit = baked.get(key);
+  if (hit) return hit;
+  const [W, H] = GLASS_BOX;
+  const defs =
+    paneGradient("g0", ink.own) +
+    paneGradient("g1", ink.alt, 0.6, 0.45) +
+    paneGradient("g2", ink.acc, 0.5, 0.4) +
+    paneGradient("g3", ink.far, 0.4, 0.55) +
+    glassTexture("t", ink.sheen, "0.03 0.045", 9);
+  const fills = TIFFANY.map((p) => `<path d='${p.d}' fill='url(#g${p.tone})'/>`).join("");
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}' preserveAspectRatio='none'>` +
+    `<defs>${defs}</defs>${fills}<rect width='${W}' height='${H}' filter='url(#t)' opacity='0.2'/>` +
+    leadPass(TIFFANY.map((p) => p.d).join(""), ink, 5) +
+    leadPass(`M0 0H${W}V${H}H0Z`, ink, 7) +
+    `</svg>`;
+  return bake(key, svgUrl(svg));
 }
 
 /**
@@ -1448,11 +1552,10 @@ function build(
     extra.push(...plaid.colours);
   }
   if (style.id === "stained") {
-    const g = glassInks(base, own.lo, hi);
-    const glass = glassDataUri(g);
-    vars["--look-glass"] = glass.uri;
-    vars["--look-sheen"] = g.sheen;
-    extra.push(...glass.colours, g.sheen, own.lo);
+    const ink = jewelInks(base, own.lo, hi, colours[1] ? mixOklab(base, colours[1], mixAmount) : undefined);
+    vars["--look-glass"] = tiffanyDataUri(ink);
+    vars["--look-sheen"] = ink.sheen;
+    extra.push(...ink.colours, own.lo);
   }
   if (style.id === "halftone") {
     // Opaque dots in base, the seat's own shadow and the highlight, never

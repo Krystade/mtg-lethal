@@ -18,9 +18,9 @@ import {
   accentFor,
   boltNetwork,
   dotScreen,
-  GLASS_BOX,
-  glassInks,
-  glassPanes,
+  brownDistance,
+  jewelInks,
+  tiffanyPanes,
   auroraInks,
   curtainDataUri,
   emberInks,
@@ -43,7 +43,7 @@ import {
   tartanCrossing,
   tartanDataUri,
 } from "./looks";
-import { contrastRatio, mixOklab, textOn } from "./colors";
+import { contrastRatio, mixOklab, oklchOf, textOn } from "./colors";
 
 /** A colour as the 0..1 channels an feColorMatrix paints it with, one per row. */
 const channels3 = (h: string) =>
@@ -746,57 +746,76 @@ describe("lightning", () => {
 });
 
 describe("stained glass", () => {
-  const area = (pts: [number, number][]) =>
-    Math.abs(pts.reduce((s, [x, y], i) => s + x * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * y, 0)) / 2;
+  const hexes = (svg: string, attr: string) =>
+    [...svg.matchAll(new RegExp(`${attr}='(#[0-9a-f]{6})'`, "gi"))].map((m) => m[1].toLowerCase());
+  const hues = ["gold", "blue", "magenta", "red", "green", "purple"];
+  const looks = [...hues, ...hues.flatMap((a) => hues.filter((b) => b !== a).map((b) => `${a}~${b}`)), "red~#ffd400@60"];
 
-  it("cuts the whole window into panes, with no gaps and no overlaps", () => {
-    const panes = glassPanes(7, 5, 9);
-    expect(panes).toHaveLength(45);
-    const [W, H] = GLASS_BOX;
-    const total = panes.reduce((s, p) => s + area(p.pts), 0);
-    expect(total).toBeCloseTo(W * H, 0);
-    // Evenly sized: no sliver and no giant pane.
-    for (const p of panes) {
-      expect(area(p.pts)).toBeGreaterThan((W * H) / 45 / 4);
-      expect(area(p.pts)).toBeLessThan(((W * H) / 45) * 3);
+  it("is Tiffany glass: a dozen big panes in curved leading, not a cobblestone of small cells", () => {
+    for (const id of ["red-stained", "magenta-stained", "gold~blue-stained"]) {
+      const svg = svgOf(resolveLook(id, "#000").vars["--look-glass"]);
+      const panes = [...svg.matchAll(/<path d='([^']*)' fill='url\(#g\d\)'\/>/g)].map((m) => m[1]);
+      expect(panes).toHaveLength(12);
+      expect(svg).not.toContain("<polygon");
+      // Most pane edges are bent: cubic curves, not straight cuts.
+      expect(panes.join("").split("C").length - 1).toBeGreaterThan(20);
     }
   });
 
-  it("cuts the same panes every time, and gives about a third to the second colour", () => {
-    expect(glassPanes(7, 5, 9)).toEqual(glassPanes(7, 5, 9));
-    const second = glassPanes(7, 5, 9).filter((p) => p.second).length;
-    expect(second).toBeGreaterThanOrEqual(45 * 0.2);
-    expect(second).toBeLessThanOrEqual(45 * 0.5);
+  it("cuts the same panes every time, and never sets two panes of one glass side by side", () => {
+    expect(tiffanyPanes(11)).toEqual(tiffanyPanes(11));
+    const tones = tiffanyPanes(11).map((p) => p.tone);
+    expect(new Set(tones)).toEqual(new Set([0, 1, 2, 3]));
+    expect(tones.filter((t) => t === 2).length).toBeLessThanOrEqual(3);
   });
 
-  it("paints every pane, lit corner and the leading from paintedColours", () => {
-    for (const id of ["gold-stained", "blue-stained", "magenta~green-stained"]) {
+  it("paints every pane, its light and the leading from paintedColours", () => {
+    for (const id of looks.map((l) => `${l}-stained`)) {
       const l = resolveLook(id, "#000");
+      expect(l.styleId).toBe("stained");
       const svg = svgOf(l.vars["--look-glass"]);
-      const used = [...svg.matchAll(/(?:stop-color|stroke)='(#[0-9a-f]{6})'/g)].map((m) => m[1]);
-      expect(used.length).toBeGreaterThan(45);
+      const used = [...hexes(svg, "stop-color"), ...hexes(svg, "stroke"), ...hexes(svg, "fill")];
+      expect(used.length).toBeGreaterThan(12);
       for (const c of used) expect(l.paintedColours).toContain(c);
       expect(l.paintedColours).toContain(l.vars["--look-sheen"]);
     }
   });
 
-  it("darkens gold's leading only as far as the black number still reads; white-ink leading goes near-black", () => {
-    const gold = resolveLook("gold", "#000");
-    const goldLead = glassInks(gold.base, gold.vars["--look-lo"], gold.vars["--look-hi"]).leading;
-    expect(contrastRatio("#000000", goldLead)).toBeGreaterThanOrEqual(3.05);
-    expect(contrastRatio("#000000", goldLead)).toBeLessThan(3.6);
-    const blue = resolveLook("blue", "#000");
-    const blueLead = glassInks(blue.base, blue.vars["--look-lo"], blue.vars["--look-hi"]).leading;
-    expect(contrastRatio("#ffffff", blueLead)).toBeGreaterThan(12);
+  it("cuts every pane from lit jewel glass: no deep pane goes brown, and the light keeps its colour", () => {
+    for (const id of looks) {
+      const [a, b] = id.split("~");
+      const own = resolveLook(a, "#000");
+      const look = resolveLook(`${id}-stained`, "#000");
+      const mixed = b ? mixOklab(own.base, resolveLook(b.split("@")[0], "#000").base, look.mix) : undefined;
+      const ink = jewelInks(own.base, own.vars["--look-lo"], look.vars["--look-hi"], mixed);
+      for (const g of [ink.own, ink.alt, ink.acc, ink.far]) {
+        // Deep glass near orange is the wine-brown pane this rework removed.
+        if (oklchOf(g.mid).l < 0.5) expect(brownDistance(g.mid), `${id} ${g.mid}`).toBeGreaterThan(0.1);
+        // Under a white number the lit middle stays a jewel, not dusty mauve.
+        if (textOn(own.base) === "#ffffff") expect(oklchOf(g.glow).c, `${id} ${g.glow}`).toBeGreaterThan(oklchOf(g.mid).c * 0.7);
+      }
+    }
   });
 
-  it("animates only the shaft's transform, and rests it when calm", () => {
-    const rule = css.match(/\.look\[data-style="stained"\] \.tile__look span \{([^}]*)\}/)?.[1] ?? "";
-    expect(rule).toMatch(/animation: lkStained calc\(17s \/ var\(--look-speed, 1\)\)/);
-    const kf = css.match(/@keyframes lkStained \{([\s\S]*?)\n\}/)?.[1] ?? "";
-    expect(kf).toMatch(/transform: translateX/);
-    expect(kf).not.toMatch(/rotate|opacity|filter/);
+  it("darkens gold's leading only as far as the black number still reads; white-ink leading goes near-black", () => {
+    const lead = (hue: string) => {
+      const l = resolveLook(hue, "#000");
+      return jewelInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]).leading;
+    };
+    expect(contrastRatio("#000000", lead("gold"))).toBeGreaterThanOrEqual(3.05);
+    expect(contrastRatio("#000000", lead("gold"))).toBeLessThan(3.6);
+    expect(contrastRatio("#ffffff", lead("blue"))).toBeGreaterThan(12);
+  });
+
+  it("moves only the light pools' transform and opacity, and rests them when calm", () => {
+    for (const k of ["lkStainedA", "lkStainedB"]) {
+      expect(css).toMatch(new RegExp(`animation: ${k} calc\\(\\d+s / var\\(--look-speed, 1\\)\\)`));
+      const kf = css.match(new RegExp(`@keyframes ${k} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
+      expect(kf).toMatch(/transform:/);
+      expect(kf.replace(/transform:[^;]*;|opacity:[^;]*;|from|to|[{}\s]/g, "")).toBe("");
+    }
     expect(css).toMatch(/\.app--still \.look\[data-style="stained"\][^{]*,\s*\.tile--out\.look\[data-style="stained"\][^{]*\{\s*animation: none;/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.look\[data-style="stained"\] \.tile__look span:nth-child\(n\) \{\s*animation: none;/);
   });
 });
 
