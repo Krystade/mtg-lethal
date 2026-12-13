@@ -22,6 +22,10 @@ import {
   jewelInks,
   tiffanyPanes,
   emberInks,
+  emberHoleKeep,
+  composite,
+  FIRE,
+  FIRE_ON_LIGHT,
   facetDataUri,
   fissureInks,
   lightningInks,
@@ -860,36 +864,102 @@ describe("halftone", () => {
 
 describe("embers", () => {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  // Every rule (outside @keyframes) whose selector names the style.
+  const rules = [...bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /data-style="embers"/.test(m[1]));
+  // One rule per ember: its own lane, phase and period.
+  const embers = [...bare.matchAll(/\.look\[data-style="embers"\] \.tile__look-dir > span:nth-child\((\d+)\) \{([^}]*)\}/g)]
+    .map((m) => ({
+      child: Number(m[1]),
+      v: Object.fromEntries([...m[2].matchAll(/(--[a-z0-9]+): ([^;]+);/g)].map((d) => [d[1], d[2].trim()])),
+    }))
+    .filter((e) => e.v["--x"] !== undefined);
 
   it("is directional and carries the number hole", () => {
     const l = resolveLook("red-embers", "#000");
     expect(l.directional).toBe(true);
     expect(l.numberHole).toBe(true);
-    expect(l.layers).toBeLessThanOrEqual(resolveLook("red-hearts", "#000").layers);
   });
 
-  it("masks the hole on the outer, unturned layer (screen space), never on the turned frame", () => {
+  // Gale: a field of 30-odd embers, one layer each. The old look was six
+  // sparks on seven layers; a revert to it (or to carriers of several embers
+  // that rise in clumps) fails here.
+  it("gives every layer after the glow, the fire and the shimmer exactly one ember of its own", () => {
+    const { layers } = resolveLook("red-embers", "#000");
+    expect(embers.length).toBeGreaterThanOrEqual(30);
+    expect(embers.map((e) => e.child)).toEqual(Array.from({ length: layers - 3 }, (_, i) => i + 4));
+    // Nothing paints a baked image of several embers.
+    expect(rules.filter((r) => /url\(|--look-e[fmn]\d/.test(r[2]))).toEqual([]);
+  });
+
+  it("spreads the embers: no shared lane or phase, the tile full on first paint, every height covered", () => {
+    const xs = embers.map((e) => e.v["--x"]);
+    const ats = embers.map((e) => Number(e.v["--at"]));
+    expect(new Set(xs).size).toBe(xs.length);
+    expect(new Set(ats).size).toBeGreaterThan(xs.length * 0.6);
+    for (const at of ats) {
+      expect(at).toBeLessThan(0);
+      expect(at).toBeGreaterThan(-1);
+    }
+    expect(Math.min(...ats)).toBeLessThan(-0.85);
+    expect(Math.max(...ats)).toBeGreaterThan(-0.15);
+    // Several big near embers, and a range of sizes behind them.
+    const sizes = embers.map((e) => parseFloat(e.v["--h"]));
+    expect(sizes.filter((h) => h >= 12).length).toBeGreaterThanOrEqual(5);
+    expect(Math.min(...sizes)).toBeLessThan(8);
+    // Each climbs on its own path, period and sway.
+    expect(new Set(embers.map((e) => e.v["--d"])).size).toBeGreaterThan(embers.length * 0.6);
+    expect(new Set(embers.map((e) => e.v["--mv"])).size).toBeGreaterThanOrEqual(3);
+  });
+
+  it("masks the hole on the outer, unturned layer, dimming the embers behind the number by the seat's own allowance", () => {
     const rule = bare.match(/\.look\[data-style="embers"\] \.tile__look \{([^}]*)\}/);
     expect(rule).not.toBeNull();
+    expect(rule![1]).toMatch(/--hk: var\(--look-hole-band\);/);
     for (const prop of ["-webkit-mask-image", "mask-image"]) {
       const decl = rule![1].match(new RegExp(`(?:^|[;\\s])${prop.replace(/-/g, "\\-")}:([^;]*);`));
       expect(decl, prop).not.toBeNull();
-      expect(decl![1]).toMatch(/radial-gradient\(\s*var\(--hole-rx[^)]*\) var\(--hole-ry[^)]*\) at var\(--hole-x[^)]*\) var\(--hole-y/);
-      expect(decl![1]).toContain(`transparent ${NUMBER_HOLE_CLEAR * 100}%`);
+      for (const v of ["--hole-x", "--hole-y", "--hw", "--hh"]) expect(decl![1]).toContain(`var(${v}`);
+      expect(decl![1].match(/var\(--hk\)/g)).toHaveLength(4);
     }
-    const dirMasks = [...bare.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(
-      (m) => /data-style="embers"/.test(m[1]) && m[1].includes("tile__look-dir") && /mask/.test(m[2]),
-    );
+    expect(rule![1]).toMatch(/--hw: calc\(var\(--hole-rx/);
+    expect(rule![1]).toMatch(/--hh: calc\(var\(--hole-ry/);
+    const dirMasks = rules.filter((m) => m[1].includes("tile__look-dir") && /(^|[;\s])(-webkit-)?mask-image/.test(m[2]) && !/nth-child\(3\)/.test(m[1]));
     expect(dirMasks).toEqual([]);
+  });
+
+  // The two bands add, so the number sees twice a band's alpha of the fire.
+  const keepOf = (l: ReturnType<typeof resolveLook>) => 2 * Number(l.vars["--look-hole-band"].match(/rgba\(0, 0, 0, ([\d.]+)\)/)![1]);
+
+  it.each(["gold", "blue", "magenta", "red", "green", "purple", "red~gold", "#20c0a0", "#ffffff", "#000000"])(
+    "lets through behind the number on %s only as much fire as keeps it legible",
+    (hue) => {
+      const l = resolveLook(`${hue}-embers`, "#000");
+      const ink = textOn(l.base);
+      const keep = keepOf(l);
+      expect(keep).toBeGreaterThanOrEqual(0);
+      expect(keep).toBeLessThanOrEqual(0.5);
+      for (const g of [l.vars["--look-coal"], l.vars["--look-deep"]]) {
+        for (const c of l.flashColours) expect(contrastRatio(ink, composite(g, c, keep))).toBeGreaterThanOrEqual(3.05);
+      }
+    },
+  );
+
+  it("keeps the embers visible behind the number on dark seats -- the allowance is not just zero", () => {
+    for (const hue of ["blue", "magenta", "red", "green", "purple"]) expect(keepOf(resolveLook(`${hue}-embers`, "#000"))).toBeGreaterThanOrEqual(0.4);
+    // ... and the bar discriminates: a full-strength white core would sink a white number.
+    const l = resolveLook("blue-embers", "#000");
+    expect(contrastRatio("#ffffff", composite(l.vars["--look-coal"], FIRE.white, 1))).toBeLessThan(3);
+    expect(emberHoleKeep(l.base, [l.vars["--look-coal"]], [FIRE.white])).toBeLessThan(1);
   });
 
   it("paints bright light on blue and green -- where accentFor would go dark -- and only behind the hole", () => {
     for (const hue of ["blue", "green"]) {
       const l = resolveLook(`${hue}-embers`, "#000");
       const ground = l.vars["--look-coal"];
-      // Light, not shadow: every flash colour is far brighter than the ground.
-      for (const c of l.flashColours) {
+      // Light, not shadow: the fire is far brighter than the ground.
+      for (const c of [FIRE.white, FIRE.yellow, FIRE.orange]) {
         expect(contrastRatio(c, ground)).toBeGreaterThan(3);
+        expect(l.flashColours).toContain(c);
         expect(l.paintedColours).not.toContain(c);
       }
       // ... and too bright for the white number, so the hole is load-bearing.
@@ -897,7 +967,21 @@ describe("embers", () => {
     }
   });
 
-  it("deepens the ground on white-ink hues, and lists it as painted", () => {
+  it("burns darker and redder on a light ground, in a soot glow, so gold does not wash the embers out", () => {
+    const gold = resolveLook("gold-embers", "#000");
+    const blue = resolveLook("blue-embers", "#000");
+    expect(textOn(gold.base)).not.toBe("#ffffff");
+    expect(gold.vars["--look-spark-w"]).toBe(FIRE_ON_LIGHT.white);
+    expect(blue.vars["--look-spark-w"]).toBe(FIRE.white);
+    for (const k of ["w", "o", "d"]) {
+      expect(contrastRatio("#000000", gold.vars[`--look-spark-${k}`])).toBeLessThan(contrastRatio("#000000", blue.vars[`--look-spark-${k}`]));
+    }
+    expect(gold.vars["--look-spark-mh"]).toBe(FIRE_ON_LIGHT.red);
+    expect(blue.vars["--look-spark-mh"]).toBeUndefined();
+    expect(gold.flashColours).toEqual(expect.arrayContaining(Object.values(FIRE_ON_LIGHT)));
+  });
+
+  it("deepens the ground on white-ink hues, and lists every clamped tone as painted", () => {
     for (const hue of ["blue", "green", "magenta", "red", "purple"]) {
       for (const [st, v] of [["aurora", "--look-night"], ["embers", "--look-coal"]]) {
         const l = resolveLook(`${hue}-${st}`, "#000");
@@ -905,49 +989,45 @@ describe("embers", () => {
         expect(l.paintedColours).toContain(l.vars[v]);
       }
     }
-    // Embers' warm edge may run behind the number too, so it is clamped.
-    const l = resolveLook("blue-embers", "#000");
-    expect(l.paintedColours).toContain(l.vars["--look-warm"]);
+    for (const hue of ["gold", "blue", "red~gold"]) {
+      const l = resolveLook(`${hue}-embers`, "#000");
+      for (const v of ["--look-coal", "--look-deep", "--look-dim", "--look-ember", "--look-ember2"]) expect(l.paintedColours).toContain(l.vars[v]);
+    }
   });
 
-  it("gives Embers' second colour to the sparks and keeps the coal glow the first", () => {
+  it("gives Embers' second colour to the second glow and keeps the first glow the seat's", () => {
     const base = resolveLook("red", "#000").base;
     const blue = resolveLook("blue", "#000").base;
     const one = emberInks(base, undefined, 1);
     const two = emberInks(base, blue, 1);
-    expect(two.glow).toBe(one.glow);
-    expect(two.spark).not.toBe(one.spark);
-    expect(emberInks(base, blue, 0).spark).toBe(one.spark);
+    expect(two.ember).toBe(one.ember);
+    expect(two.ember2).not.toBe(one.ember2);
   });
 
-  it("supplies every image its CSS reads", () => {
-    const e = resolveLook("purple-embers", "#000");
-    for (const v of ["--look-spark", "--look-coals"]) {
-      expect(e.vars[v]).toMatch(/^url\("data:image\/svg\+xml,/);
-      expect(css).toContain(`var(${v})`);
+  it("supplies every variable its CSS reads without a fallback", () => {
+    const used = new Set(rules.flatMap((r) => [...r[2].matchAll(/var\((--look-[a-z0-9-]+)\)/g)].map((m) => m[1])));
+    expect(used.size).toBeGreaterThan(8);
+    for (const hue of ["purple", "gold"]) {
+      const l = resolveLook(`${hue}-embers`, "#000");
+      for (const v of used) expect(l.vars[v], `${hue} ${v}`).toBeDefined();
     }
-    expect(svgOf(e.vars["--look-coals"])).toContain("stitchTiles='stitch'");
+    expect(svgOf(resolveLook("purple-embers", "#000").vars["--look-haze"])).toContain("stitchTiles='stitch'");
   });
 
-  it("moves only by transform, translate, scale and opacity, and nothing rotates", () => {
-    for (const n of ["lkSparkRise", "lkSparkSway", "lkEmberGlow", "lkEmberHeave"]) {
+  it("moves only on the compositor: transform, translate, rotate, scale and opacity", () => {
+    const names = [...bare.matchAll(/@keyframes (lkEmber\w+)/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThanOrEqual(10);
+    for (const n of names) {
       const body = bare.match(new RegExp(`@keyframes ${n} \\{([\\s\\S]*?)\\n\\}`))?.[1];
       expect(body, n).toBeTruthy();
       const props = [...body!.matchAll(/([a-z-]+):/g)].map((m) => m[1]);
       expect(props.length).toBeGreaterThan(1);
-      for (const p of props) expect(["transform", "translate", "scale", "opacity"]).toContain(p);
-      expect(body).not.toMatch(/rotate/);
+      for (const p of props) expect(["transform", "translate", "rotate", "scale", "opacity"]).toContain(p);
     }
-  });
-
-  it("rises each spark in 2-4s", () => {
-    const ds = [...bare.matchAll(/data-style="embers"\] \.tile__look-dir > span:nth-child\(\d\) \{ --x: [\d.]+%; --d: ([\d.]+)s;/g)].map(
-      (m) => Number(m[1]),
-    );
-    expect(ds).toHaveLength(6);
-    for (const d of ds) {
-      expect(d).toBeGreaterThanOrEqual(2);
-      expect(d).toBeLessThanOrEqual(4);
+    // Every animated duration follows the look speed.
+    for (const r of rules.filter((m) => /animation:/.test(m[2]) && !/animation: none/.test(m[2]))) {
+      const anims = r[2].split(/animation:/)[1].split(/,\s*\n/);
+      for (const a of anims) expect(a).toContain("var(--look-speed, 1)");
     }
   });
 
@@ -956,6 +1036,10 @@ describe("embers", () => {
     expect(bare).toContain(`.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n)`);
     expect(bare).toContain(`.tile--out.look[data-style="embers"] .tile__look-dir > span:nth-child(n)`);
     expect(reduced).toContain(`.look[data-style="embers"] .tile__look-dir > span:nth-child(n)`);
+    // At rest the embers hang scattered up their climbs, not all at the fire.
+    expect(reduced).toMatch(/span:nth-child\(n \+ 4\) \{\s*transform: translate\([^;]*var\(--p\)/);
+    const rests = embers.map((e) => Number(e.v["--p"]));
+    expect(Math.max(...rests) - Math.min(...rests)).toBeGreaterThan(0.6);
   });
 });
 

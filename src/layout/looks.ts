@@ -81,9 +81,10 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "tartan", name: "Tartan", animated: false, layers: 0 },
   { id: "stained", name: "Stained glass", animated: true, layers: 2 },
   { id: "halftone", name: "Halftone", animated: false, layers: 0 },
-  // Hangs off the owner's edge (directional) and paints light too bright for
-  // the number, so its layers carry the hole (numberHole).
-  { id: "embers", name: "Embers", animated: true, layers: 7, directional: true, numberHole: true },
+  // Embers rise off a fire at the owner's edge (directional), one layer per
+  // ember. They are fire, too bright for the number, so the layers carry a
+  // hole (numberHole) that dims them behind it.
+  { id: "embers", name: "Embers", animated: true, layers: 36, directional: true, numberHole: true },
   // Three night skies hung in the owner's frame (directional). All their light
   // is clamped, so they need no hole. `aurora` is the curtains: the id is older
   // than the redo, and saved looks keep it.
@@ -1112,67 +1113,97 @@ export function auroraStarsUri(colour: string, size: number, seed: number, count
 }
 
 /**
- * Embers' paint. The coal is the seat's colour pulled toward charcoal as far
- * as the life total allows (clamped: it is the ground behind the number). The
- * glow and the sparks are fire, far too bright to sit behind a white number,
- * so they are flash colours painted only in the masked layers: the glow from
- * the first colour, the sparks from the second as far as the mix lets it in.
+ * Embers' clamped paint: the seat's part, which may run behind the life
+ * total. `coal` is the ground, `deep` the far side of it, `ember` the
+ * brightest fire the number allows, `dim` the banked glow between, and
+ * `ember2` the second colour's fire (or a warmer neighbour of the first).
  */
 export function emberInks(
   base: string,
   second: string | undefined,
   mixAmount: number,
-): { coal: string; warm: string; glow: string; core: string; spark: string } {
-  const coal = reachToward(base, mixOklab(base, "#0d0a09", 0.78), base);
-  const glow = vividLight(base, 0.08);
-  // The heat that may sit behind the number: as far toward the glow as the
-  // life total allows. Where the hole clears the bright glow away, this is
-  // what shows, so the number sits in a warm ember rather than a dark eye.
-  const warm = mixOklab(coal, reachToward(coal, glow, base), 0.9);
-  const core = mixOklab(glow, "#fff3d6", 0.62);
-  const own = mixOklab(vividLight(base, 0.2), "#fffbe6", 0.55);
-  const spark = second ? mixOklab(own, mixOklab(vividLight(second, 0.2), "#fffbe6", 0.4), mixAmount) : own;
-  return { coal, warm, glow, core, spark };
+): { coal: string; deep: string; dim: string; ember: string; ember2: string } {
+  // Yellows and oranges darken to olive; they char toward a warm brown instead.
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16));
+  const night = r > b && g > b * 1.4 ? "#2a1206" : "#0b0807";
+  const coal = reachToward(base, mixOklab(rotateHue(base, -8), night, 0.82), base);
+  const fire = vividLight(base, 0.04);
+  const ember = reachToward(coal, fire, base);
+  const src2 = second ? vividLight(mixOklab(base, second, mixAmount), 0.04) : rotateHue(fire, 22, 0.1);
+  return {
+    coal,
+    deep: withinInk(mixOklab(coal, "#000000", 0.35), base),
+    dim: mixOklab(coal, ember, 0.42),
+    ember,
+    ember2: reachToward(coal, src2, base),
+  };
 }
 
 /**
- * The bed of coals along the owner's edge: noise thresholded into glowing
- * patches in the core colour, fading out upward through an SVG mask. Baked
- * once, stretched to its strip; only the layer's opacity and scale move.
+ * Fire's own colours, hottest first. An ember is these whatever the seat -- a
+ * blue ember is not an ember -- so they are flash colours, painted only in
+ * layers the number hole dims (to a third, behind the life total).
  */
-export function coalBedDataUri(core: string, glow: string, coal: string, seed: number): string {
-  const [r, g, b] = channels(core);
-  const [cr, cg, cb] = channels(coal);
-  // One noise field read twice: its peaks are white-hot coal, its troughs
-  // the dark gaps between coals, over a bed of glow.
-  const noise = `<feTurbulence type='fractalNoise' baseFrequency='0.09 0.13' numOctaves='3' seed='${seed}' stitchTiles='stitch'/>`;
-  return svgUrl(
-    `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='40' viewBox='0 0 240 40'>` +
-      `<defs><linearGradient id='f' x1='0' y1='0' x2='0' y2='1'>` +
-      `<stop offset='0' stop-color='#fff' stop-opacity='0'/><stop offset='0.7' stop-color='#fff'/></linearGradient>` +
-      `<mask id='m'><rect width='240' height='40' fill='url(#f)'/></mask>` +
-      `<filter id='h' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>${noise}` +
-      `<feColorMatrix type='matrix' values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 10 0 0 0 -5.2'/></filter>` +
-      `<filter id='d' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>${noise}` +
-      `<feColorMatrix type='matrix' values='0 0 0 0 ${cr} 0 0 0 0 ${cg} 0 0 0 0 ${cb} -10 0 0 0 4.3'/></filter></defs>` +
-      `<g mask='url(#m)'><rect width='240' height='40' fill='${glow}'/>` +
-      `<rect width='240' height='40' filter='url(#h)'/><rect width='240' height='40' filter='url(#d)' opacity='0.85'/></g></svg>`,
-  );
+export const FIRE = {
+  white: "#fffaf0",
+  yellow: "#ffd45e",
+  orange: "#ff8a1f",
+  red: "#e3420d",
+  deep: "#a3200a",
+} as const;
+
+/**
+ * The same fire for a light ground (black ink), where white-yellow washes
+ * out: an amber core, red-orange cooling, and soot-dark halos, so each ember
+ * burns inside its own dark glow.
+ */
+export const FIRE_ON_LIGHT = {
+  white: "#ffd04a",
+  yellow: "#ff7a10",
+  orange: "#e8400a",
+  red: "#6a1004",
+  deep: "#240501",
+} as const;
+
+/** `over` painted on `under` at `alpha`, as the compositor blends (sRGB). */
+export function composite(under: string, over: string, alpha: number): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
+  return `#${[1, 3, 5]
+    .map((i) => Math.round(ch(under, i) + (ch(over, i) - ch(under, i)) * alpha).toString(16).padStart(2, "0"))
+    .join("")}`;
 }
 
 /**
- * One spark: a white-hot head with a short tail fading down behind it, in a
- * soft halo blurred inside the SVG. Drawn upright, because a spark rises.
+ * How much of Embers' fire the number hole lets through behind the life
+ * total: the most (up to half) at which every fire colour, laid over the
+ * ground behind the number, still clears MIN_CONTRAST against it. A
+ * white-ink seat keeps its embers, dimmed; a light seat, whose soot halos would
+ * sink a black number, may keep almost none.
  */
-export function sparkDataUri(colour: string): string {
+export function emberHoleKeep(base: string, grounds: string[], fire: string[]): number {
+  const ink = textOn(base);
+  const ok = (a: number) => grounds.every((g) => fire.every((c) => contrastRatio(ink, composite(g, c, a)) >= MIN_CONTRAST));
+  let a = 0.5;
+  while (a > 0 && !ok(a)) a = Math.round((a - 0.02) * 100) / 100;
+  return Math.max(0, a);
+}
+
+/**
+ * Heat haze: noise stretched tall into soft rising streaks, tiled seamlessly
+ * so a layer can scroll it up by exactly one tile and loop.
+ */
+export function hazeDataUri(colour: string, seed: number): string {
+  const [r, g, b] = channels(colour);
   return svgUrl(
-    `<svg xmlns='http://www.w3.org/2000/svg' width='20' height='44' viewBox='0 0 20 44'>` +
-      `<defs><linearGradient id='t' x1='0' y1='0' x2='0' y2='1'>` +
-      `<stop offset='0' stop-color='${colour}'/><stop offset='1' stop-color='${colour}' stop-opacity='0'/></linearGradient>` +
-      `<filter id='b' x='-60%' y='-20%' width='220%' height='140%'><feGaussianBlur stdDeviation='2.4'/></filter></defs>` +
-      `<path d='M10 2C15 2 15.2 8 13.4 14L10 40 6.6 14C4.8 8 5 2 10 2Z' fill='${colour}' opacity='0.8' filter='url(#b)'/>` +
-      `<path d='M10 4C12.6 4 12.7 8 11.6 12L10 30 8.4 12C7.3 8 7.4 4 10 4Z' fill='url(#t)'/>` +
-      `<circle cx='10' cy='7.5' r='3' fill='#ffffff'/></svg>`,
+    `<svg xmlns='http://www.w3.org/2000/svg' width='160' height='320'>` +
+      `<filter id='z' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>` +
+      `<feTurbulence type='fractalNoise' baseFrequency='0.025 0.0125' numOctaves='2' seed='${seed}' stitchTiles='stitch'/>` +
+      `<feColorMatrix type='matrix' values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 0 0'/>` +
+      `</filter><rect width='160' height='320' filter='url(#z)'/>` +
+      `<filter id='y' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>` +
+      `<feTurbulence type='fractalNoise' baseFrequency='0.025 0.0125' numOctaves='2' seed='${seed}' stitchTiles='stitch'/>` +
+      `<feColorMatrix type='matrix' values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 2.2 -1'/>` +
+      `</filter><rect width='160' height='320' filter='url(#y)'/></svg>`,
   );
 }
 
@@ -1772,15 +1803,33 @@ function build(
     extra.push(sky.night, sky.horizon, sky.a, sky.b, sky.crown, sky.crownB, sky.star);
   }
   if (style.id === "embers") {
+    // The seat tints the ground, the glow and the shimmer (clamped); the
+    // embers and the fire they come off are fire (flash, behind the hole).
     const ink = emberInks(base, colours[1], mixAmount);
     vars["--look-coal"] = ink.coal;
-    vars["--look-fire"] = ink.glow;
-    vars["--look-core"] = ink.core;
-    vars["--look-spark"] = sparkDataUri(ink.spark);
-    vars["--look-coals"] = coalBedDataUri(ink.core, ink.glow, ink.coal, 4);
-    vars["--look-warm"] = ink.warm;
-    extra.push(ink.coal, ink.warm);
-    flash.push(ink.glow, ink.core, ink.spark);
+    vars["--look-deep"] = ink.deep;
+    vars["--look-dim"] = ink.dim;
+    vars["--look-ember"] = ink.ember;
+    vars["--look-ember2"] = ink.ember2;
+    vars["--look-haze"] = hazeDataUri(ink.ember, 9);
+    extra.push(ink.coal, ink.deep, ink.dim, ink.ember, ink.ember2);
+    const fire = textOn(base) === "#ffffff" ? FIRE : FIRE_ON_LIGHT;
+    vars["--look-spark-w"] = fire.white;
+    vars["--look-spark-y"] = fire.yellow;
+    vars["--look-spark-o"] = fire.orange;
+    vars["--look-spark-r"] = fire.red;
+    vars["--look-spark-d"] = fire.deep;
+    // A light ground's mid embers glow dark too (soot), not orange.
+    if (fire === FIRE_ON_LIGHT) vars["--look-spark-mh"] = fire.red;
+    vars["--look-fire-y"] = FIRE.yellow;
+    vars["--look-fire-o"] = FIRE.orange;
+    vars["--look-fire-r"] = FIRE.red;
+    flash.push(...Object.values(fire));
+    flash.push(...Object.values(FIRE).filter((c) => !flash.includes(c)));
+    // Two bands of the hole mask add, so each lets half through.
+    // The number sits on the ground (coal into deep); the glow stays at the owner's edge.
+    const keep = emberHoleKeep(base, [ink.coal, ink.deep], flash);
+    vars["--look-hole-band"] = `rgba(0, 0, 0, ${(keep / 2).toFixed(3)})`;
   }
   if (style.id === "tartan") {
     const plaid = tartanDataUri(base, lo, hi);

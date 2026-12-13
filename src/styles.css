@@ -2938,32 +2938,6 @@ input[type="text"] {
   }
 }
 
-/* Embers paints light far too bright for a white number, so like Glitter
-   its layers carry a hole over the life total. They are also
-   directional, and the hole is measured in screen space (LookLayers), so the
-   mask sits on the outer, unturned .tile__look -- never on the turned frame. */
-.look[data-style="embers"] .tile__look {
-  -webkit-mask-image: radial-gradient(
-    var(--hole-rx, 46%) var(--hole-ry, 26%) at var(--hole-x, 50%) var(--hole-y, 50%),
-    transparent 80%,
-    #000 100%
-  );
-  mask-image: radial-gradient(
-    var(--hole-rx, 46%) var(--hole-ry, 26%) at var(--hole-x, 50%) var(--hole-y, 50%),
-    transparent 80%,
-    #000 100%
-  );
-}
-
-/* A swatch has no life total to keep clear, and at swatch size the fallback
-   hole swallowed the curtains' hems and most of the sparks. */
-.stylechip__art[data-style="embers"] .tile__look,
-.disclose__swatch[data-style="embers"] .tile__look,
-.rost__swatch[data-style="embers"] .tile__look {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
 /* The night skies: Aurora, Borealis and Ribbons. All three paint only
    clamped light over a deepened night, so they need no hole,
    and all three hang in the owner's frame: the horizon is the owner's edge.
@@ -3165,118 +3139,321 @@ input[type="text"] {
   }
 }
 
-/* Embers: charcoal in the seat's colour, a bed of coals glowing along the
-   owner's edge, and six small sparks streaking up off it fast -- each rises
-   in 2-4s, slowing as it cools, swaying, flickering and dying well short of
-   the far edge. Fire, not Hearts: sparks are tiny, quick and bright where
-   hearts are big, slow and flat. The glow flickers on opacity and heaves on
-   scale from the bottom edge, on mismatched periods. */
-/* The tile itself carries the broad heat, turned to the owner's edge by
-   --look-turn (the seat's rotation, from PlayerTile): it is clamped, so it may
-   run behind the number, and it keeps that edge glowing where the hole clears
-   the bright layers away beside the number. */
+/* Embers: embers carried up off a fire at the owner's edge, through its
+   heat, in a gusting wind. An ember is fire whatever the seat, so the embers
+   and the strip of fire are flash colours; the number hole only dims them
+   (they pass behind the life total at a third). On a light ground (black
+   ink) the same embers burn darker and redder inside a dark soot glow, which
+   a pale ground cannot wash out. The seat tints the ground, the broad glow
+   and the shimmer, all clamped.
+
+   Layers: 1 the seat's glow, 2 the fire, 3 the shimmer, 4+ one ember each:
+   near (big, a hot ::before cooling off it), mid and far. An ember climbs on
+   transform (a buoyant path with its own lean, flick or curl), sways on
+   translate, and swings on rotate with one gust that sweeps across the tile:
+   rotate pivots its whole climb about its start, so the higher it is the
+   further the gust carries it. Its opacity is its life: kindle, flicker, go
+   out. Every ember has its own lane, phase, period and sway (generated from a
+   seed), and negative delays fill the tile on first paint. */
 .look[data-style="embers"] {
-  background: linear-gradient(var(--look-turn, 0deg), var(--look-warm) 0%, var(--look-coal) 38%);
+  background: linear-gradient(var(--look-turn, 0deg), var(--look-dim) 0%, var(--look-coal) 30%, var(--look-deep) 100%);
+}
+/* The hole: a soft-edged rectangle round the number's box plus its pad. Two
+   band masks add together and leave only their crossing dimmed, by as much
+   as the seat's contrast needs (--look-hole-band, emberHoleKeep): a dark seat
+   keeps its embers behind the number at half strength, a light one fades them
+   out there. */
+.look[data-style="embers"] .tile__look {
+  --hw: calc(var(--hole-rx, 46%) * 0.5657);
+  --hh: calc(var(--hole-ry, 26%) * 0.5657);
+  --hf: 34px;
+  --hk: var(--look-hole-band);
+  -webkit-mask-image:
+    linear-gradient(to right, #000 calc(var(--hole-x, 50%) - var(--hw) - var(--hf)), var(--hk) calc(var(--hole-x, 50%) - var(--hw)), var(--hk) calc(var(--hole-x, 50%) + var(--hw)), #000 calc(var(--hole-x, 50%) + var(--hw) + var(--hf))),
+    linear-gradient(to bottom, #000 calc(var(--hole-y, 50%) - var(--hh) - var(--hf)), var(--hk) calc(var(--hole-y, 50%) - var(--hh)), var(--hk) calc(var(--hole-y, 50%) + var(--hh)), #000 calc(var(--hole-y, 50%) + var(--hh) + var(--hf)));
+  mask-image:
+    linear-gradient(to right, #000 calc(var(--hole-x, 50%) - var(--hw) - var(--hf)), var(--hk) calc(var(--hole-x, 50%) - var(--hw)), var(--hk) calc(var(--hole-x, 50%) + var(--hw)), #000 calc(var(--hole-x, 50%) + var(--hw) + var(--hf))),
+    linear-gradient(to bottom, #000 calc(var(--hole-y, 50%) - var(--hh) - var(--hf)), var(--hk) calc(var(--hole-y, 50%) - var(--hh)), var(--hk) calc(var(--hole-y, 50%) + var(--hh)), #000 calc(var(--hole-y, 50%) + var(--hh) + var(--hf)));
+}
+.stylechip__art[data-style="embers"] .tile__look,
+.disclose__swatch[data-style="embers"] .tile__look,
+.rost__swatch[data-style="embers"] .tile__look {
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 .look[data-style="embers"] .tile__look-dir > span:nth-child(1) {
-  left: -10%;
-  width: 120%;
   top: auto;
-  bottom: 0;
-  height: 22%;
+  left: -20%;
+  width: 140%;
+  bottom: -30%;
+  height: 62%;
   background:
-    var(--look-coals) 0 100% / auto 40% repeat-x,
-    linear-gradient(
-      to top,
-      var(--look-core) 0%,
-      var(--look-fire) 18%,
-      color-mix(in srgb, var(--look-fire) 40%, transparent) 50%,
-      transparent 100%
-    );
+    radial-gradient(closest-side at 64% 50%, color-mix(in srgb, var(--look-ember2) 60%, transparent), transparent),
+    radial-gradient(closest-side, var(--look-ember), color-mix(in srgb, var(--look-ember) 40%, transparent) 55%, transparent);
   transform-origin: 50% 100%;
   animation:
-    lkEmberGlow calc(2.9s / var(--look-speed, 1)) linear var(--ember-at, 0s) infinite,
-    lkEmberHeave calc(4.3s / var(--look-speed, 1)) ease-in-out var(--ember-at, 0s) infinite alternate;
+    lkEmberBreathe calc(3.6s / var(--look-speed, 1)) ease-in-out infinite alternate,
+    lkEmberGlow calc(3.1s / var(--look-speed, 1)) linear infinite;
 }
-.look[data-style="embers"] .tile__look-dir > span:nth-child(n + 2) {
-  top: 100%;
-  left: var(--x);
-  width: 16cqmin;
-  height: 26cqmin;
-  margin-left: -8cqmin;
-  /* Two sparks per layer, a big one and a small one well apart, so six
-     layers throw twelve. */
+/* The fire itself: a lumpy strip of flame-light along the owner's edge. */
+.look[data-style="embers"] .tile__look-dir > span:nth-child(2) {
+  top: auto;
+  left: -5%;
+  width: 110%;
+  bottom: 0;
+  height: 11%;
   background:
-    var(--look-spark) 15% 0 / 8cqmin auto no-repeat,
-    var(--look-spark) 85% 100% / 5.6cqmin auto no-repeat;
+    radial-gradient(20% 75% at 16% 100%, var(--look-fire-y), color-mix(in srgb, var(--look-fire-o) 45%, transparent) 50%, transparent),
+    radial-gradient(26% 90% at 50% 100%, var(--look-fire-y), color-mix(in srgb, var(--look-fire-o) 45%, transparent) 50%, transparent),
+    radial-gradient(18% 65% at 82% 100%, var(--look-fire-y), color-mix(in srgb, var(--look-fire-o) 45%, transparent) 50%, transparent),
+    linear-gradient(to top, color-mix(in srgb, var(--look-fire-o) 80%, transparent), color-mix(in srgb, var(--look-fire-r) 30%, transparent) 45%, transparent);
+  transform-origin: 50% 100%;
+  animation:
+    lkEmberGlow calc(1.7s / var(--look-speed, 1)) linear infinite,
+    lkEmberHeave calc(2.9s / var(--look-speed, 1)) ease-in-out infinite alternate;
+}
+/* Heat shimmer: haze scrolling up inside a still window that fades it out. */
+.look[data-style="embers"] .tile__look-dir > span:nth-child(3) {
+  top: auto;
+  left: 0;
+  width: 100%;
+  bottom: 0;
+  height: 55%;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to top, #000 15%, transparent);
+  mask-image: linear-gradient(to top, #000 15%, transparent);
+  opacity: 0.2;
+}
+.look[data-style="embers"] .tile__look-dir > span:nth-child(3)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(100% + 320px);
+  background: var(--look-haze) 0 0 / 160px 320px repeat;
+  animation: lkEmberHaze calc(5s / var(--look-speed, 1)) linear infinite;
+}
+.look[data-style="embers"] .tile__look-dir > span:nth-child(n + 4) {
+  left: var(--x);
+  top: calc(100% - var(--y0) - var(--h) * 0.5);
+  width: var(--h);
+  height: calc(var(--h) * var(--st, 1));
+  margin-left: calc(var(--h) * -0.5);
+  --rise: calc(100cqh - var(--y0) + var(--h));
   opacity: 0;
   animation:
-    lkSparkRise calc(var(--d) / var(--look-speed, 1)) cubic-bezier(0.3, 0.6, 0.5, 1) calc((var(--d) * var(--at) + var(--ember-at, 0s)) / var(--look-speed, 1)) infinite,
-    lkSparkSway calc(var(--sw) / var(--look-speed, 1)) ease-in-out calc(var(--sw) * var(--at) / var(--look-speed, 1)) infinite alternate;
+    var(--mv) calc(var(--d) / var(--look-speed, 1)) linear calc((var(--d) * var(--at) + var(--ember-at, 0s)) / var(--look-speed, 1)) infinite,
+    lkEmberSway calc(var(--sw) / var(--look-speed, 1)) ease-in-out calc(var(--sw) * var(--as) / var(--look-speed, 1)) infinite alternate,
+    lkEmberGust calc(3.4s / var(--look-speed, 1)) linear calc((3.4s * var(--ar) + var(--ember-at, 0s)) / var(--look-speed, 1)) infinite,
+    var(--lf) calc(var(--d) / var(--look-speed, 1)) linear calc((var(--d) * var(--at) + var(--ember-at, 0s)) / var(--look-speed, 1)) infinite;
 }
-.look[data-style="embers"] .tile__look-dir > span:nth-child(2) { --x: 14%; --d: 2.6s; --sw: 0.7s;  --at: -0.1;  --rise: 52cqh; --sx: 2cqw;   --rest: 30cqh; }
-.look[data-style="embers"] .tile__look-dir > span:nth-child(3) { --x: 31%; --d: 3.4s; --sw: 0.95s; --at: -0.62; --rise: 70cqh; --sx: 3cqw;   --rest: 16cqh; }
-.look[data-style="embers"] .tile__look-dir > span:nth-child(4) { --x: 47%; --d: 2.2s; --sw: 0.6s;  --at: -0.38; --rise: 40cqh; --sx: 1.6cqw; --rest: 22cqh; }
-.look[data-style="embers"] .tile__look-dir > span:nth-child(5) { --x: 60%; --d: 3.9s; --sw: 1.1s;  --at: -0.85; --rise: 78cqh; --sx: 3.4cqw; --rest: 40cqh; }
-.look[data-style="embers"] .tile__look-dir > span:nth-child(6) { --x: 76%; --d: 2.9s; --sw: 0.8s;  --at: -0.27; --rise: 60cqh; --sx: 2.4cqw; --rest: 12cqh; }
-.look[data-style="embers"] .tile__look-dir > span:nth-child(7) { --x: 89%; --d: 3.2s; --sw: 0.75s; --at: -0.5;  --rise: 46cqh; --sx: 2cqw;   --rest: 26cqh; }
+/* Near: a cooling ember (orange in a deep-red glow) under a hot one
+   (white-yellow in orange) that fades off it in the first half of its climb. */
+.look[data-style="embers"] .tile__look-dir > span:nth-child(n + 4):nth-child(-n + 10) {
+  background:
+    radial-gradient(closest-side, var(--look-spark-o) 0 var(--c), color-mix(in srgb, var(--look-spark-r) 85%, transparent) calc(var(--c) + 9%), transparent calc(var(--c) + 22%)),
+    radial-gradient(closest-side, color-mix(in srgb, var(--look-spark-d) 62%, transparent), color-mix(in srgb, var(--look-spark-d) 24%, transparent) 48%, transparent);
+}
+.look[data-style="embers"] .tile__look-dir > span:nth-child(n + 4):nth-child(-n + 10)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(closest-side, var(--look-spark-w) 0 calc(var(--c) * 0.45), var(--look-spark-y) calc(var(--c) * 0.85), var(--look-spark-y) var(--c), color-mix(in srgb, var(--look-spark-o) 80%, transparent) calc(var(--c) + 10%), transparent calc(var(--c) + 24%)),
+    radial-gradient(closest-side, color-mix(in srgb, var(--look-spark-o) 85%, transparent), color-mix(in srgb, var(--look-spark-o) 34%, transparent) 46%, transparent);
+  opacity: 0;
+  animation: lkEmberHot calc(var(--d) / var(--look-speed, 1)) linear calc((var(--d) * var(--at) + var(--ember-at, 0s)) / var(--look-speed, 1)) infinite;
+}
+.look[data-style="embers"] .tile__look-dir > span:nth-child(n + 11):nth-child(-n + 22) {
+  background:
+    radial-gradient(closest-side, var(--look-spark-y) 0 calc(var(--c) * 0.7), var(--look-spark-o) var(--c), color-mix(in srgb, var(--look-spark-o) 50%, transparent) calc(var(--c) + 8%), transparent calc(var(--c) + 24%)),
+    radial-gradient(closest-side, color-mix(in srgb, var(--look-spark-mh, var(--look-spark-o)) 62%, transparent), color-mix(in srgb, var(--look-spark-r) 26%, transparent) 50%, transparent);
+}
+.look[data-style="embers"] .tile__look-dir > span:nth-child(n + 23) {
+  background:
+    radial-gradient(closest-side, var(--look-spark-o) 0 var(--c), color-mix(in srgb, var(--look-spark-r) 70%, transparent) calc(var(--c) + 14%), transparent calc(var(--c) + 30%)),
+    radial-gradient(closest-side, color-mix(in srgb, var(--look-spark-d) 45%, transparent), transparent);
+}
+
+/* Each ember's lane, size, period, phase, lean and path (seeded). Seats
+   side by side run the same embers a beat apart, so no two tiles match. */
 .look[data-style="embers"]:nth-child(3n + 2) { --ember-at: -1.3s; }
 .look[data-style="embers"]:nth-child(3n + 3) { --ember-at: -2.1s; }
-@keyframes lkSparkRise {
-  0% { transform: translateY(0) scale(1); opacity: 0; }
-  5% { opacity: 1; }
-  16% { opacity: 0.55; }
-  24% { opacity: 1; }
-  37% { opacity: 0.7; }
-  48% { opacity: 1; }
-  62% { opacity: 0.45; }
-  72% { opacity: 0.85; }
-  88%, 100% { opacity: 0; }
-  100% { transform: translateY(calc(-1 * var(--rise))) scale(0.4); }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(4) { --x: 90.2%; --y0: 1.4cqh; --h: 14.9px; --c: 31%; --st: 1.5; --d: 2.48s; --at: -0.48; --sx: 2.4cqw; --sw: 1.1s; --as: -0.63; --ar: -0.48; --lean: 11cqw; --curl: -11.2cqw; --sh: 0.5; --p: 0.47; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(5) { --x: 9.5%; --y0: 0cqh; --h: 14.9px; --c: 27%; --st: 1.5; --d: 3.1s; --at: -0.8; --sx: 2.8cqw; --sw: 1.14s; --as: -0.59; --ar: -0.11; --lean: 22cqw; --curl: -10.9cqw; --sh: 0.5; --p: 0.72; --mv: lkEmberFlick; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(6) { --x: 18.5%; --y0: 0.5cqh; --h: 15.8px; --c: 28%; --st: 1.5; --d: 3.12s; --at: -0.25; --sx: -2.2cqw; --sw: 1.16s; --as: -0.56; --ar: -0.15; --lean: 20.9cqw; --curl: -6.3cqw; --sh: 0.5; --p: 0.28; --mv: lkEmberFlick; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(7) { --x: 64%; --y0: 2.7cqh; --h: 14.8px; --c: 32%; --st: 1.5; --d: 2.62s; --at: -0.04; --sx: 2.5cqw; --sw: 0.77s; --as: -0.33; --ar: -0.29; --lean: 22.8cqw; --curl: 11.3cqw; --sh: 0.5; --p: 0.11; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(8) { --x: 79.6%; --y0: 0.1cqh; --h: 15.3px; --c: 31%; --st: 1.5; --d: 2.48s; --at: -0.38; --sx: 3.1cqw; --sw: 0.84s; --as: -0.8; --ar: -0.41; --lean: 16.8cqw; --curl: 8.9cqw; --sh: 0.5; --p: 0.39; --mv: lkEmberRise; --lf: lkEmberLifeC; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(9) { --x: 32.1%; --y0: 0.4cqh; --h: 14.6px; --c: 32%; --st: 1.5; --d: 2.81s; --at: -0.61; --sx: -3.4cqw; --sw: 1.03s; --as: -0.92; --ar: -0.17; --lean: 22.2cqw; --curl: 6.2cqw; --sh: 0.5; --p: 0.57; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(10) { --x: 51.3%; --y0: 4.3cqh; --h: 15.1px; --c: 33%; --st: 1.5; --d: 2.76s; --at: -0.97; --sx: -3.8cqw; --sw: 1.19s; --as: -0.91; --ar: -0.24; --lean: 28.3cqw; --curl: 6.6cqw; --sh: 0.5; --p: 0.85; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(11) { --x: 39.8%; --y0: 2cqh; --h: 9.9px; --c: 31%; --st: 1.4; --d: 3.15s; --at: -0.9; --sx: 1.9cqw; --sw: 0.87s; --as: -0.37; --ar: -0.21; --lean: 9.3cqw; --curl: 12cqw; --sh: 0.55; --p: 0.8; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(12) { --x: 28.6%; --y0: 2.1cqh; --h: 10.2px; --c: 34%; --st: 1.4; --d: 3.44s; --at: -0.65; --sx: -1.9cqw; --sw: 0.7s; --as: -0.4; --ar: -0.17; --lean: 22.6cqw; --curl: -13.1cqw; --sh: 0.55; --p: 0.6; --mv: lkEmberFlick; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(13) { --x: 45%; --y0: 9.7cqh; --h: 10.1px; --c: 35%; --st: 1.4; --d: 3.59s; --at: -0.03; --sx: -2.2cqw; --sw: 0.97s; --as: -0.57; --ar: -0.26; --lean: 8.6cqw; --curl: -9.1cqw; --sh: 0.55; --p: 0.1; --mv: lkEmberFlick; --lf: lkEmberLifeB; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(14) { --x: 19.8%; --y0: 0.1cqh; --h: 11.3px; --c: 28%; --st: 1.4; --d: 3.8s; --at: -0.46; --sx: -2.4cqw; --sw: 0.61s; --as: -0.12; --ar: -0.11; --lean: 27.5cqw; --curl: -10.8cqw; --sh: 0.55; --p: 0.45; --mv: lkEmberCurl; --lf: lkEmberLifeB; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(15) { --x: 87%; --y0: 1.2cqh; --h: 10.5px; --c: 29%; --st: 1.4; --d: 4.18s; --at: -0.21; --sx: -2.9cqw; --sw: 0.84s; --as: -0.26; --ar: -0.47; --lean: 18.7cqw; --curl: 7.6cqw; --sh: 0.55; --p: 0.25; --mv: lkEmberFlick; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(16) { --x: 55.4%; --y0: 4.5cqh; --h: 11.7px; --c: 27%; --st: 1.4; --d: 3.49s; --at: -0.8; --sx: -1.8cqw; --sw: 1.01s; --as: -0.11; --ar: -0.29; --lean: 21cqw; --curl: 10cqw; --sh: 0.55; --p: 0.72; --mv: lkEmberCurl; --lf: lkEmberLifeC; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(17) { --x: 73.1%; --y0: 3.9cqh; --h: 9px; --c: 38%; --st: 1.4; --d: 3.48s; --at: -0.28; --sx: 2.8cqw; --sw: 1.06s; --as: -0.01; --ar: -0.39; --lean: 9.9cqw; --curl: 7.2cqw; --sh: 0.55; --p: 0.3; --mv: lkEmberFlick; --lf: lkEmberLifeC; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(18) { --x: 76.6%; --y0: 7.4cqh; --h: 10.3px; --c: 32%; --st: 1.4; --d: 3.3s; --at: -0.37; --sx: -2.6cqw; --sw: 0.61s; --as: -0.67; --ar: -0.39; --lean: 24.5cqw; --curl: -11.2cqw; --sh: 0.55; --p: 0.38; --mv: lkEmberFlick; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(19) { --x: 11.3%; --y0: 0.4cqh; --h: 9.6px; --c: 34%; --st: 1.4; --d: 3.76s; --at: -0.56; --sx: -1.8cqw; --sw: 0.9s; --as: -0.08; --ar: -0.12; --lean: 22.2cqw; --curl: 11.1cqw; --sh: 0.55; --p: 0.53; --mv: lkEmberRise; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(20) { --x: 2.7%; --y0: 8.1cqh; --h: 10.8px; --c: 31%; --st: 1.4; --d: 3.79s; --at: -0.13; --sx: 2.9cqw; --sw: 0.66s; --as: -0.49; --ar: -0.04; --lean: 11.6cqw; --curl: 6.4cqw; --sh: 0.55; --p: 0.19; --mv: lkEmberRise; --lf: lkEmberLifeB; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(21) { --x: 61.1%; --y0: 1.8cqh; --h: 11.9px; --c: 26%; --st: 1.4; --d: 3.58s; --at: -0.73; --sx: -2.9cqw; --sw: 0.77s; --as: -0.47; --ar: -0.31; --lean: 19.9cqw; --curl: 8.3cqw; --sh: 0.55; --p: 0.66; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(22) { --x: 97.4%; --y0: 1.3cqh; --h: 9.7px; --c: 34%; --st: 1.4; --d: 4s; --at: -0.98; --sx: 2cqw; --sw: 0.85s; --as: -0.59; --ar: -0.46; --lean: 15.2cqw; --curl: -12.4cqw; --sh: 0.55; --p: 0.86; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(23) { --x: 17.4%; --y0: 7.3cqh; --h: 6.9px; --c: 30%; --st: 1.2; --d: 4.41s; --at: -0.04; --sx: 1.4cqw; --sw: 0.83s; --as: -0.78; --ar: -0.12; --lean: 9.5cqw; --curl: -12.2cqw; --sh: 0.65; --p: 0.11; --mv: lkEmberFlick; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(24) { --x: 79.9%; --y0: 5.3cqh; --h: 7.5px; --c: 31%; --st: 1.2; --d: 4.58s; --at: -0.09; --sx: 1.8cqw; --sw: 1s; --as: -0.93; --ar: -0.38; --lean: 17.2cqw; --curl: 11.1cqw; --sh: 0.65; --p: 0.15; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(25) { --x: 3.3%; --y0: 11.1cqh; --h: 6px; --c: 33%; --st: 1.2; --d: 5.41s; --at: -0.96; --sx: 1.9cqw; --sw: 0.81s; --as: -0.95; --ar: -0.08; --lean: 16.1cqw; --curl: -6.1cqw; --sh: 0.65; --p: 0.85; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(26) { --x: 58.7%; --y0: 8.1cqh; --h: 6.2px; --c: 33%; --st: 1.2; --d: 5.96s; --at: -0.84; --sx: -1.9cqw; --sw: 0.69s; --as: -0.8; --ar: -0.29; --lean: 14.4cqw; --curl: -11.6cqw; --sh: 0.65; --p: 0.75; --mv: lkEmberRise; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(27) { --x: 48.1%; --y0: 10cqh; --h: 6.8px; --c: 33%; --st: 1.2; --d: 6.06s; --at: -0.88; --sx: 1.9cqw; --sw: 0.9s; --as: -0.42; --ar: -0.28; --lean: 8.4cqw; --curl: -6.9cqw; --sh: 0.65; --p: 0.79; --mv: lkEmberCurl; --lf: lkEmberLifeC; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(28) { --x: 94.8%; --y0: 0.4cqh; --h: 6.1px; --c: 34%; --st: 1.2; --d: 4.46s; --at: -0.6; --sx: -1.5cqw; --sw: 0.64s; --as: -0.48; --ar: -0.49; --lean: 21cqw; --curl: -7.3cqw; --sh: 0.65; --p: 0.56; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(29) { --x: 68.7%; --y0: 11.5cqh; --h: 7.1px; --c: 30%; --st: 1.2; --d: 6.11s; --at: -0.41; --sx: -2cqw; --sw: 1s; --as: -0.96; --ar: -0.37; --lean: 15.5cqw; --curl: -10.3cqw; --sh: 0.65; --p: 0.41; --mv: lkEmberFlick; --lf: lkEmberLifeC; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(30) { --x: 55.7%; --y0: 3.8cqh; --h: 6.5px; --c: 37%; --st: 1.2; --d: 5.67s; --at: -0.74; --sx: -1.6cqw; --sw: 0.72s; --as: -0.27; --ar: -0.27; --lean: 13.7cqw; --curl: 11.7cqw; --sh: 0.65; --p: 0.67; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(31) { --x: 10%; --y0: 1.4cqh; --h: 6.9px; --c: 32%; --st: 1.2; --d: 5.11s; --at: -0.2; --sx: 1.2cqw; --sw: 0.64s; --as: -0.79; --ar: -0.05; --lean: 18.7cqw; --curl: -13.3cqw; --sh: 0.65; --p: 0.24; --mv: lkEmberRise; --lf: lkEmberLifeB; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(32) { --x: 29.8%; --y0: 2.1cqh; --h: 6.6px; --c: 36%; --st: 1.2; --d: 5.35s; --at: -0.66; --sx: -1.4cqw; --sw: 0.66s; --as: -0.53; --ar: -0.14; --lean: 19.3cqw; --curl: 11cqw; --sh: 0.65; --p: 0.61; --mv: lkEmberFlick; --lf: lkEmberLifeB; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(33) { --x: 72.8%; --y0: 12.8cqh; --h: 6.7px; --c: 34%; --st: 1.2; --d: 6.07s; --at: -0.48; --sx: 1.9cqw; --sw: 0.73s; --as: -0.46; --ar: -0.33; --lean: 21.2cqw; --curl: 11.4cqw; --sh: 0.65; --p: 0.46; --mv: lkEmberCurl; --lf: lkEmberLifeB; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(34) { --x: 24.4%; --y0: 14.4cqh; --h: 6.3px; --c: 37%; --st: 1.2; --d: 5.48s; --at: -0.51; --sx: 1.2cqw; --sw: 0.82s; --as: -0.78; --ar: -0.15; --lean: 20.5cqw; --curl: -13.1cqw; --sh: 0.65; --p: 0.49; --mv: lkEmberCurl; --lf: lkEmberLifeC; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(35) { --x: 41.7%; --y0: 3.3cqh; --h: 6.2px; --c: 38%; --st: 1.2; --d: 5.8s; --at: -0.3; --sx: 1.7cqw; --sw: 0.71s; --as: -0.59; --ar: -0.22; --lean: 22.1cqw; --curl: -8.2cqw; --sh: 0.65; --p: 0.32; --mv: lkEmberCurl; --lf: lkEmberLifeC; }
+.look[data-style="embers"] .tile__look-dir > span:nth-child(36) { --x: 88.5%; --y0: 4.3cqh; --h: 6.2px; --c: 38%; --st: 1.2; --d: 4.69s; --at: -0.23; --sx: -1.6cqw; --sw: 0.98s; --as: -0.48; --ar: -0.4; --lean: 26.4cqw; --curl: -9.3cqw; --sh: 0.65; --p: 0.27; --mv: lkEmberCurl; --lf: lkEmberLifeA; }
+
+@keyframes lkEmberRise {
+  0% { transform: translate(calc(var(--lean) * 0 + 0px), calc(var(--rise) * 0)) scale(calc(1 - (1 - var(--sh)) * 0)); }
+  20% { transform: translate(calc(var(--lean) * 0.04 + 0px), calc(var(--rise) * -0.06)) scale(calc(1 - (1 - var(--sh)) * 0.2)); }
+  40% { transform: translate(calc(var(--lean) * 0.16 + 0px), calc(var(--rise) * -0.21)) scale(calc(1 - (1 - var(--sh)) * 0.4)); }
+  60% { transform: translate(calc(var(--lean) * 0.36 + 0px), calc(var(--rise) * -0.42)) scale(calc(1 - (1 - var(--sh)) * 0.6)); }
+  80% { transform: translate(calc(var(--lean) * 0.64 + 0px), calc(var(--rise) * -0.68)) scale(calc(1 - (1 - var(--sh)) * 0.8)); }
+  100% { transform: translate(calc(var(--lean) * 1 + 0px), calc(var(--rise) * -1)) scale(calc(1 - (1 - var(--sh)) * 1)); }
 }
-@keyframes lkSparkSway {
+/* A sideways flick partway up, as if knocked by an eddy. */
+@keyframes lkEmberFlick {
+  0% { transform: translate(calc(var(--lean) * 0 + 0px), calc(var(--rise) * 0)) scale(calc(1 - (1 - var(--sh)) * 0)); }
+  30% { transform: translate(calc(var(--lean) * 0.09), calc(var(--rise) * -0.16)) scale(calc(1 - (1 - var(--sh)) * 0.3)); }
+  52% { transform: translate(calc(var(--lean) * 0.27), calc(var(--rise) * -0.37)) scale(calc(1 - (1 - var(--sh)) * 0.52)); }
+  60% { transform: translate(calc(var(--lean) * 0.36 + var(--curl)), calc(var(--rise) * -0.47)) scale(calc(1 - (1 - var(--sh)) * 0.6)); }
+  80% { transform: translate(calc(var(--lean) * 0.64 + var(--curl) * 1.25), calc(var(--rise) * -0.72)) scale(calc(1 - (1 - var(--sh)) * 0.8)); }
+  100% { transform: translate(calc(var(--lean) + var(--curl) * 1.4), calc(var(--rise) * -1)) scale(var(--sh)); }
+}
+/* A curl: out sideways, hooking back while it hangs, then away up. */
+@keyframes lkEmberCurl {
+  0% { transform: translate(calc(var(--lean) * 0 + 0px), calc(var(--rise) * 0)) scale(calc(1 - (1 - var(--sh)) * 0)); }
+  22% { transform: translate(calc(var(--lean) * 0.05 + var(--curl) * 0.5), calc(var(--rise) * -0.12)) scale(calc(1 - (1 - var(--sh)) * 0.22)); }
+  38% { transform: translate(calc(var(--lean) * 0.14 + var(--curl) * 1.1), calc(var(--rise) * -0.25)) scale(calc(1 - (1 - var(--sh)) * 0.38)); }
+  50% { transform: translate(calc(var(--lean) * 0.25 + var(--curl) * 0.9), calc(var(--rise) * -0.33)) scale(calc(1 - (1 - var(--sh)) * 0.5)); }
+  60% { transform: translate(calc(var(--lean) * 0.36 + var(--curl) * 0.35), calc(var(--rise) * -0.38)) scale(calc(1 - (1 - var(--sh)) * 0.6)); }
+  72% { transform: translate(calc(var(--lean) * 0.52 - var(--curl) * 0.1), calc(var(--rise) * -0.55)) scale(calc(1 - (1 - var(--sh)) * 0.72)); }
+  100% { transform: translate(calc(var(--lean) - var(--curl) * 0.3), calc(var(--rise) * -1)) scale(var(--sh)); }
+}
+@keyframes lkEmberSway {
   from { translate: calc(-1 * var(--sx)) 0; }
   to { translate: var(--sx) 0; }
 }
+/* A gust: builds fast, holds, lulls slowly back past still. */
+@keyframes lkEmberGust {
+  0% { rotate: -3deg; }
+  22% { rotate: 13deg; }
+  38% { rotate: 10deg; }
+  48% { rotate: 15deg; }
+  75% { rotate: 2deg; }
+  100% { rotate: -3deg; }
+}
+/* Lives: kindle, flicker, go out -- at the top, or partway up. */
+@keyframes lkEmberLifeA {
+  0% { opacity: 0; }
+  5% { opacity: 1; }
+  14% { opacity: 0.78; }
+  21% { opacity: 1; }
+  33% { opacity: 0.86; }
+  41% { opacity: 0.6; }
+  48% { opacity: 0.95; }
+  62% { opacity: 0.8; }
+  70% { opacity: 0.95; }
+  84% { opacity: 0.6; }
+  100% { opacity: 0; }
+}
+@keyframes lkEmberLifeB {
+  0% { opacity: 0; }
+  6% { opacity: 0.95; }
+  12% { opacity: 0.7; }
+  19% { opacity: 1; }
+  30% { opacity: 0.85; }
+  38% { opacity: 1; }
+  49% { opacity: 0.55; }
+  56% { opacity: 0.85; }
+  68% { opacity: 0.3; }
+  76%, 100% { opacity: 0; }
+}
+@keyframes lkEmberLifeC {
+  0% { opacity: 0; }
+  4% { opacity: 1; }
+  10% { opacity: 0.6; }
+  15% { opacity: 1; }
+  27% { opacity: 0.9; }
+  34% { opacity: 0.5; }
+  39% { opacity: 1; }
+  55% { opacity: 0.85; }
+  63% { opacity: 0.55; }
+  69% { opacity: 0.9; }
+  88% { opacity: 0.35; }
+  94%, 100% { opacity: 0; }
+}
+@keyframes lkEmberHot {
+  0% { opacity: 0; }
+  4% { opacity: 1; }
+  11% { opacity: 0.7; }
+  17% { opacity: 1; }
+  28% { opacity: 0.9; }
+  36% { opacity: 0.5; }
+  44% { opacity: 0.8; }
+  56% { opacity: 0.6; }
+  70%, 100% { opacity: 0; }
+}
 @keyframes lkEmberGlow {
-  0%, 100% { opacity: 0.85; }
-  13% { opacity: 1; }
-  21% { opacity: 0.72; }
-  38% { opacity: 0.95; }
-  52% { opacity: 0.8; }
-  61% { opacity: 1; }
-  79% { opacity: 0.76; }
+  0%, 100% { opacity: 0.86; }
+  11% { opacity: 1; }
+  19% { opacity: 0.74; }
+  34% { opacity: 0.95; }
+  47% { opacity: 0.8; }
+  58% { opacity: 1; }
+  77% { opacity: 0.78; }
+}
+@keyframes lkEmberBreathe {
+  from { transform: scale(0.96, 0.88); }
+  to { transform: scale(1.04, 1.06); }
 }
 @keyframes lkEmberHeave {
-  from { scale: 1 0.88; }
-  to { scale: 1.03 1.08; }
+  from { scale: 1 0.85; }
+  to { scale: 1.02 1.12; }
 }
-/* Calm: the coals glow steady and four sparks hang low over them. */
-.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n) {
+@keyframes lkEmberHaze {
+  from { transform: translateY(0); }
+  to { transform: translateY(-320px); }
+}
+
+/* Calm and reduced motion: a still scatter, each ember resting partway up its
+   own climb, the low ones still hot. */
+.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n),
+.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n)::before {
   animation: none;
-  opacity: 0.9;
-  transform: translateY(calc(-1 * var(--rest, 0px))) scale(0.8);
 }
-.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(1) {
-  transform: none;
+.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n + 4) {
+  transform: translate(calc(var(--lean) * var(--p) * var(--p)), calc(var(--rise) * var(--p) * -1)) scale(calc(1 - (1 - var(--sh)) * var(--p)));
+  opacity: calc(1 - var(--p) * 0.5);
 }
-.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n + 6) {
-  display: none;
+.app--still .look[data-style="embers"] .tile__look-dir > span:nth-child(n + 4)::before {
+  opacity: calc(1 - var(--p) * 1.8);
 }
 @media (prefers-reduced-motion: reduce) {
-  .look[data-style="embers"] .tile__look-dir > span:nth-child(n) {
+  .look[data-style="embers"] .tile__look-dir > span:nth-child(n),
+  .look[data-style="embers"] .tile__look-dir > span:nth-child(n)::before {
     animation: none;
-    opacity: 0.9;
-    transform: translateY(calc(-1 * var(--rest, 0px))) scale(0.8);
   }
-  .look[data-style="embers"] .tile__look-dir > span:nth-child(1) {
-    transform: none;
+  .look[data-style="embers"] .tile__look-dir > span:nth-child(n + 4) {
+    transform: translate(calc(var(--lean) * var(--p) * var(--p)), calc(var(--rise) * var(--p) * -1)) scale(calc(1 - (1 - var(--sh)) * var(--p)));
+    opacity: calc(1 - var(--p) * 0.5);
   }
-  .look[data-style="embers"] .tile__look-dir > span:nth-child(n + 6) {
-    display: none;
+  .look[data-style="embers"] .tile__look-dir > span:nth-child(n + 4)::before {
+    opacity: calc(1 - var(--p) * 1.8);
   }
 }
-/* A knocked-out seat's fire is out: no sparks, the coals barely warm. */
+/* A knocked-out seat's fire is out: only the seat's glow, faint. */
 .tile--out.look[data-style="embers"] .tile__look-dir > span:nth-child(n) {
   animation: none;
   display: none;
