@@ -80,14 +80,15 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "tartan", name: "Tartan", animated: false, layers: 0 },
   { id: "stained", name: "Stained glass", animated: true, layers: 1 },
   { id: "halftone", name: "Halftone", animated: false, layers: 0 },
-  // Both hang off the owner's edges (directional) and paint light too bright
-  // for the number, so their layers carry the hole (numberHole).
-  { id: "aurora", name: "Aurora", animated: true, layers: 2, directional: true, numberHole: true },
+  // Hangs off the owner's edge (directional) and paints light too bright for
+  // the number, so its layers carry the hole (numberHole).
   { id: "embers", name: "Embers", animated: true, layers: 7, directional: true, numberHole: true },
-  // Temporary Aurora candidates (phase 1 of the redo). All light is clamped, so no hole.
-  { id: "aurora-a", name: "Aurora A", animated: true, layers: 4, directional: true },
-  { id: "aurora-b", name: "Aurora B", animated: true, layers: 4, directional: true },
-  { id: "aurora-c", name: "Aurora C", animated: true, layers: 5, directional: true },
+  // Three night skies hung in the owner's frame (directional). All their light
+  // is clamped, so they need no hole. `aurora` is the curtains: the id is older
+  // than the redo, and saved looks keep it.
+  { id: "aurora", name: "Aurora", animated: true, layers: 4, directional: true },
+  { id: "borealis", name: "Borealis", animated: true, layers: 4, directional: true },
+  { id: "ribbons", name: "Ribbons", animated: true, layers: 5, directional: true },
 ];
 
 /** How the picker groups the styles. Every style sits in exactly one group (tested). */
@@ -95,7 +96,7 @@ export const STYLE_GROUPS: readonly { name: string; ids: readonly string[] }[] =
   { name: "Still", ids: ["solid", "fade", "stripe", "tartan", "halftone"] },
   {
     name: "Soft motion",
-    ids: ["lava", "tide", "pulse", "smoke", "stained", "aurora", "aurora-a", "aurora-b", "aurora-c"],
+    ids: ["lava", "tide", "pulse", "smoke", "stained", "aurora", "borealis", "ribbons"],
   },
   {
     name: "Effects",
@@ -471,7 +472,7 @@ export function heartDataUri(colour: string, alpha = HEART_ALPHA): string {
  * to the base for that to show, so the colour gets its own wisps, veins,
  * sparkles, hearts, etch or tear slices.
  */
-export const SECOND_FEATURE = new Set(["smoke", "glitter", "hearts", "foil", "glitch"]);
+export const SECOND_FEATURE = new Set(["smoke", "glitter", "hearts", "foil", "glitch", "aurora", "borealis", "ribbons"]);
 
 /**
  * The second colour as itself, held inside the clamp. Its hue is kept (only
@@ -802,101 +803,16 @@ export function stoneFor(base: string): string {
 }
 
 /**
- * A colour pushed to a vivid light: saturated, then lifted toward white. Only
- * for flash colours -- painted where the number hole keeps them off the digits.
+ * A colour pushed to a vivid light: saturated, then lifted toward white. As
+ * is, only behind a number hole (Embers); the night skies clamp it (auroraSky).
  */
 function vividLight(colour: string, lift: number): string {
   return mixOklab(rotateHue(colour, 0, 0.3), "#ffffff", lift);
 }
 
 /**
- * Aurora's paint. The sky is the seat's colour pulled toward a deep night as
- * far as the life total allows (inside the clamp, it is the ground behind the
- * number). The curtains are light -- far too bright for a white number on
- * most seats -- so they are flash colours, painted only in the masked layers.
- * Curtain B is the seat's own hue turned a little round the wheel, or the
- * second colour as far as the mix lets it in.
- */
-export function auroraInks(
-  base: string,
-  second: string | undefined,
-  mixAmount: number,
-): { night: string; curtains: [string, string]; hems: [string, string]; crowns: [string, string] } {
-  // Turned a touch toward red as it darkens: a dark gold is olive, a dark
-  // amber is not.
-  const night = reachToward(base, mixOklab(rotateHue(base, -14), "#050814", 0.74), base);
-  const a = vividLight(base, 0.3);
-  const own = vividLight(rotateHue(base, 38), 0.3);
-  const b = second ? mixOklab(own, vividLight(second, 0.3), mixAmount) : own;
-  return {
-    night,
-    curtains: [a, b],
-    hems: [mixOklab(a, "#ffffff", 0.6), mixOklab(b, "#ffffff", 0.6)],
-    // A real aurora shifts hue up its height; the crown is the colour turned.
-    crowns: [rotateHue(a, -50, 0.1), rotateHue(b, -50, 0.1)],
-  };
-}
-
-/**
- * One aurora curtain: a sheet of light hanging from the top of its box with a
- * crisp, folded lower hem. Built from thin vertical rays that all end exactly
- * on the hem curve and fade upward over seeded, uneven lengths -- which is
- * both what makes the hem hard and what draws the fine striations. A slow
- * brightness wave across the width reads as the pleats of the fold. The hem
- * itself is a crisp bright line over a small glow blurred inside the SVG
- * (rasterised once, never a live filter). Stretched to its box.
- */
-export function curtainDataUri(colour: string, hem: string, crown: string, seed: number, hemAt: number): string {
-  const key = ["curtain", colour, hem, crown, seed, hemAt].join("|");
-  const hit = baked.get(key);
-  if (hit) return hit;
-  const W = 240;
-  const H = 300;
-  const rand = seeded(seed);
-  const f = (n: number) => n.toFixed(1);
-  const [p1, p2, p3] = [rand(), rand(), rand()].map((r) => r * Math.PI * 2);
-  const y = (x: number) =>
-    H * hemAt +
-    H * 0.1 * Math.sin((x / W) * Math.PI * 2 * 1.1 + p1) +
-    H * 0.045 * Math.sin((x / W) * Math.PI * 2 * 2.7 + p2);
-  // Ends taper, so the curtain reads as a sheet, not a band across the sky.
-  const end = (x: number) => Math.max(0, Math.min(1, x / (W * 0.18), (W - x) / (W * 0.18)));
-  // Pleats: where the sheet folds edge-on it is brighter.
-  const pleat = (x: number) => 0.45 + 0.55 * Math.abs(Math.sin((x / W) * Math.PI * 2 * 1.9 + p3)) ** 3;
-  let rays = "";
-  for (let x = 0; x < W; x += 1.3) {
-    const len = H * (0.34 + 0.36 * rand()) * (0.75 + 0.25 * pleat(x));
-    const o = (0.4 + 0.6 * rand()) * pleat(x) * end(x);
-    if (o < 0.02) continue;
-    rays += `<rect x='${f(x)}' y='${f(y(x) - len)}' width='1.8' height='${f(len)}' opacity='${o.toFixed(2)}'/>`;
-  }
-  let hemPath = "";
-  for (let x = 0; x <= W; x += 3) hemPath += `${x === 0 ? "M" : "L"}${f(x)} ${f(y(x))}`;
-  const svg =
-    `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}' preserveAspectRatio='none'>` +
-    `<defs><linearGradient id='r' x1='0' y1='0' x2='0' y2='1'>` +
-    `<stop offset='0' stop-color='${crown}' stop-opacity='0'/>` +
-    `<stop offset='0.4' stop-color='${crown}' stop-opacity='0.3'/>` +
-    `<stop offset='0.8' stop-color='${colour}' stop-opacity='0.6'/>` +
-    `<stop offset='0.97' stop-color='${hem}' stop-opacity='0.95'/>` +
-    `<stop offset='1' stop-color='${hem}'/></linearGradient>` +
-    `<linearGradient id='e' x1='0' y1='0' x2='1' y2='0'>` +
-    `<stop offset='0' stop-color='${hem}' stop-opacity='0'/><stop offset='0.2' stop-color='${hem}'/>` +
-    `<stop offset='0.8' stop-color='${hem}'/><stop offset='1' stop-color='${hem}' stop-opacity='0'/></linearGradient>` +
-    // Each ray maps the gradient onto its own box, so every one is brightest
-    // exactly at the hem. A sideways-only blur softens striations into silk.
-    `<filter id='s' x='-2%' y='0' width='104%' height='100%'><feGaussianBlur stdDeviation='0.9 0'/></filter>` +
-    `<filter id='b' x='-5%' y='-20%' width='110%' height='140%'><feGaussianBlur stdDeviation='2'/></filter></defs>` +
-    `<g fill='url(#r)' filter='url(#s)'>${rays}</g>` +
-    `<path d='${hemPath}' fill='none' stroke='${colour}' stroke-width='6' stroke-opacity='0.5' filter='url(#b)'/>` +
-    `<path d='${hemPath}' fill='none' stroke='url(#e)' stroke-width='1.4'/>` +
-    `</svg>`;
-  return bake(key, svgUrl(svg));
-}
-
-/**
- * The Aurora candidates' paint (aurora-a/b/c). Unlike Aurora, nothing here is
- * a flash colour: the light is the brightest the seat can afford against its
+ * The night skies' paint (Aurora, Borealis, Ribbons). Nothing here is a
+ * flash colour: the light is the brightest the seat can afford against its
  * night, so it may run behind the number and needs no hole -- the hole ate
  * most of a four-seat tile. Against a night pulled this deep, even a white-ink
  * seat's clamped light is ~5:1 brighter than the sky, which is what glows.
@@ -1051,7 +967,7 @@ function sheetSvg(W: number, H: number, body: string): string {
 }
 
 /**
- * A: a curtain of rayed light hanging across the sky, tiling sideways. Its
+ * Aurora: a curtain of rayed light hanging across the sky, tiling sideways. Its
  * lower border folds along a slow curve and is brightest where the sheet
  * pleats edge-on; soft rays rise off it and turn to the crown colour as they
  * fade. `shimmer` bakes only the brightest rays of the same curtain (its own
@@ -1095,7 +1011,7 @@ export function auroraCurtainUri(
 }
 
 /**
- * B: one great arch of light from horizon to horizon, the long-exposure kind: a
+ * Borealis: one great arch of light from horizon to horizon, the long-exposure kind: a
  * clean bright lower border glowing a little below itself and a broad haze
  * rising off it into the crown colour, both ends fading into the night. All
  * glow, barely any rays. `knots` bakes only a few bright stretches of the
@@ -1145,7 +1061,7 @@ export function auroraArcUri(
 }
 
 /**
- * C: a ribbon of light drifting across the sky, tiling sideways. It twists:
+ * Ribbons: a ribbon of light drifting across the sky, tiling sideways. It twists:
  * where it turns edge-on it narrows and brightens, where it turns face-on it
  * widens and dims. A bright lower border and light rising off it that fades
  * out exactly at its top edge, however wide the ribbon is there. No rays: silk.
@@ -1521,9 +1437,7 @@ export const STYLE_ALIASES = new Map<string, string>([
 export function parseLookId(
   id: string,
 ): { colourSpec: string[]; styleId: string; mix: number } | null {
-  // A style id may itself hold a dash (the temporary aurora-a/b/c).
-  const dashed = LOOK_STYLES.find((s) => s.id.includes("-") && id.endsWith(`-${s.id}`));
-  const dash = dashed ? id.length - dashed.id.length - 1 : id.lastIndexOf("-");
+  const dash = id.lastIndexOf("-");
   // A trailing dash, or a dash that is part of nothing, is malformed.
   const hasStyle = dash > 0 && dash < id.length - 1;
   const spec = hasStyle ? id.slice(0, dash) : id;
@@ -1728,31 +1642,23 @@ function build(
     vars["--look-ray"] = ray;
     extra.push(ray);
   }
-  if (style.id === "aurora") {
-    const ink = auroraInks(base, colours[1], mixAmount);
-    vars["--look-night"] = ink.night;
-    vars["--look-curtain-a"] = curtainDataUri(ink.curtains[0], ink.hems[0], ink.crowns[0], 7, 0.84);
-    vars["--look-curtain-b"] = curtainDataUri(ink.curtains[1], ink.hems[1], ink.crowns[1], 19, 0.8);
-    extra.push(ink.night);
-    flash.push(...ink.curtains, ...ink.hems, ...ink.crowns);
-  }
-  if (style.id.startsWith("aurora-")) {
+  if (style.id === "aurora" || style.id === "borealis" || style.id === "ribbons") {
     const sky = auroraSky(base, colours[1], mixAmount);
     vars["--look-night"] = sky.night;
     vars["--look-horizon"] = sky.horizon;
-    if (style.id === "aurora-a") {
+    if (style.id === "aurora") {
       vars["--look-curtain-far"] = auroraCurtainUri(sky.b, sky.crownB, 19, 0.6, 0.5);
       vars["--look-curtain-near"] = auroraCurtainUri(sky.a, sky.crown, 7, 0.8, 0.6);
       vars["--look-rays"] = auroraCurtainUri(sky.a, sky.crown, 7, 0.8, 0.6, 1);
       vars["--look-rays-2"] = auroraCurtainUri(sky.a, sky.crown, 7, 0.8, 0.6, 2);
     }
-    if (style.id === "aurora-b") {
+    if (style.id === "borealis") {
       vars["--look-arc-2"] = auroraArcUri(sky.b, sky.crownB, 13, 0.9, 0.62, 0.3);
       vars["--look-arc"] = auroraArcUri(sky.a, sky.crown, 5, 1.04, 0.62, 0.45);
       vars["--look-knots"] = auroraArcUri(sky.a, sky.crown, 5, 1.04, 0.62, 0.45, 1);
       vars["--look-knots-2"] = auroraArcUri(sky.a, sky.crown, 5, 1.04, 0.62, 0.45, 2);
     }
-    if (style.id === "aurora-c") {
+    if (style.id === "ribbons") {
       vars["--look-stars"] = auroraStarsUri(sky.star, 173, 3, 22);
       vars["--look-stars-2"] = auroraStarsUri(sky.star, 229, 9, 12);
       vars["--look-ribbon-a"] = auroraRibbonUri(sky.a, sky.crown, 4, 0.6, 0.34);
