@@ -27,6 +27,7 @@ import {
   facetDataUri,
   fissureInks,
   lightningInks,
+  LOOK_STYLES,
   shatter,
   glintDataUri,
   glitterInks,
@@ -565,74 +566,85 @@ describe("foil etch", () => {
 });
 
 describe("fissure", () => {
-  it.each(["blue", "red", "green", "magenta", "purple"])(
-    "lays %s over dark stone, which only gains the white number contrast",
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const inksOf = (l: ReturnType<typeof resolveLook>) => fissureInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
+
+  it.each(["gold", "blue", "red", "green", "magenta", "purple"])(
+    "frosts %s in near-identical tones of the seat's own colour, all inside the clamp",
     (hue) => {
       const l = resolveLook(`${hue}-fissure`, "#000");
-      const stone = l.vars["--look-stone"];
-      expect(stone).toBe(stoneFor(l.base));
-      expect(contrastRatio("#ffffff", stone)).toBeGreaterThan(contrastRatio("#ffffff", l.base) * 1.6);
-      expect(l.paintedColours).toContain(stone);
+      const inks = inksOf(l);
+      const ink = textOn(l.base);
+      expect(l.vars["--look-frost"]).toBe(inks.ground);
+      // The frost keeps the seat's colour: far nearer it than to stone.
+      expect(contrastRatio(inks.ground, l.base)).toBeLessThan(contrastRatio(stoneFor(l.base), l.base));
+      for (const t of inks.tones) expect(contrastRatio(t, inks.ground)).toBeLessThan(1.4);
+      for (const c of [inks.ground, inks.gap, inks.lip, inks.glint, ...inks.tones])
+        expect(contrastRatio(ink, c)).toBeGreaterThanOrEqual(3.05);
     },
   );
-
-  it("stops gold's stone short of the bar, so its cracks can still be cut darker", () => {
-    const l = resolveLook("gold-fissure", "#000");
-    const inks = fissureInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
-    const ink = textOn(l.base);
-    expect(ink).toBe("#0d0d0d");
-    expect(inks.stone).toBe(l.vars["--look-stone"]);
-    // A darker gap has less contrast against the black number, and still clears the bar.
-    expect(contrastRatio(ink, inks.gap)).toBeLessThan(contrastRatio(ink, inks.stone) - 0.5);
-    expect(contrastRatio(ink, inks.gap)).toBeGreaterThanOrEqual(3.05);
-  });
 
   it("paints every colour of the break, so the contrast sweep holds them", () => {
     for (const hue of ["gold", "blue", "#20c0a0", "red~gold"]) {
       const l = resolveLook(`${hue}-fissure`, "#000");
-      const inks = fissureInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
-      expect(l.paintedColours).toEqual(expect.arrayContaining([inks.stone, inks.gap, inks.bevel, ...inks.tones]));
+      const inks = inksOf(l);
+      expect(l.paintedColours).toEqual(
+        expect.arrayContaining([inks.ground, inks.gap, inks.lip, inks.glint, ...inks.tones]),
+      );
     }
   });
 
   it("breaks in straight segments only, the same way every time", () => {
-    const a = shatter(5);
-    expect(shatter(5)).toEqual(a);
-    expect(shatter(6)).not.toEqual(a);
+    const a = shatter(11);
+    expect(shatter(11)).toEqual(a);
+    expect(shatter(12)).not.toEqual(a);
     for (const t of a.tiers) expect(t.d).toMatch(/^(M[\d. -]+L[\d. -]+)+$/);
     for (let i = 1; i < a.tiers.length; i++) expect(a.tiers[i].w).toBeLessThan(a.tiers[i - 1].w);
   });
 
-  it("closes the cracks round shards, and lets some neighbours merge into one plate", () => {
-    const { shards } = shatter(5);
-    expect(shards.length).toBe(13 * 7);
+  it("closes the cracks round large panes, and lets some neighbours merge into one plate", () => {
+    const { shards } = shatter(11);
+    expect(shards.length).toBe(9 * 5);
     for (const s of shards) expect(s.at.length).toBeGreaterThanOrEqual(5);
-    // Where a ring step is missing, the shard beyond it keeps the inner shard's tone.
     expect(new Set(shards.map((s) => s.tone))).toEqual(new Set([0, 1, 2]));
   });
 
-  it("cuts each crack as a dark gap with a thin lit lip, crisp, and keeps the blur in the glow", () => {
+  // Fails if Fissure goes back to the shattered stone (dark gaps, a breathing glow).
+  it("is Frost: seams lit on one side and shadowed on the other, no dark gap, a 12s light on the pane edges", () => {
+    expect(LOOK_STYLES.find((s) => s.id === "fissure")?.layers).toBe(3);
     const l = resolveLook("blue-fissure", "#000");
-    const inks = fissureInks(l.base, l.vars["--look-lo"], l.vars["--look-hi"]);
+    const inks = inksOf(l);
+    expect(l.vars["--look-glow"]).toBeUndefined();
     const cracks = svgOf(l.vars["--look-cracks"]);
-    const glow = svgOf(l.vars["--look-glow"]);
     expect(cracks).not.toContain("<filter");
-    expect(cracks).toMatch(new RegExp(`translate\\(1\\.1 1\\.1\\)'><path d='[^']+' stroke='${inks.bevel}'`));
-    const widest = (svg: string, colour: string) =>
-      Math.max(...[...svg.matchAll(new RegExp(`stroke='${colour}' stroke-width='([\\d.]+)'`, "g"))].map((m) => Number(m[1])));
-    expect(widest(cracks, inks.gap)).toBeGreaterThan(widest(cracks, inks.bevel));
-    // Only the deepest faults glow: one tier, in the highlight, blurred inside its own SVG.
-    expect(glow).toContain("<feGaussianBlur");
-    expect(glow.match(/<path /g)).toHaveLength(1);
-    expect(glow).toContain(`stroke='${l.vars["--look-hi"]}'`);
+    const lit = cracks.match(/<g transform='translate\(0\.7 0\.7\)'[^>]*>([\s\S]*?)<\/g>/)?.[1] ?? "";
+    const shade = cracks.match(/<g transform='translate\(-0\.5 -0\.5\)'[^>]*>([\s\S]*?)<\/g>/)?.[1] ?? "";
+    expect(lit).toContain(`stroke='${inks.lip}'`);
+    expect(shade).toContain(`stroke='${inks.gap}'`);
+    // Nothing is stroked in the seam itself: every stroke sits in one of the two nudged groups.
+    const strokesIn = (s: string) => (s.match(/ stroke='/g) ?? []).length;
+    expect(strokesIn(lit) + strokesIn(shade)).toBe(strokesIn(cracks));
+    expect(strokesIn(lit)).toBeGreaterThan(0);
+    // The light's path is every seam, masked over the moving band.
+    expect(svgOf(l.vars["--look-path"])).toContain("<path d='M");
+    const mask = bare.match(/\.look\[data-style="fissure"\] \.tile__look span:nth-child\(2\) \{([^}]*)\}/)?.[1] ?? "";
+    expect(mask).toContain("mask-image: var(--look-path)");
+    expect(bare).toMatch(/animation: lkFissure calc\(12s \/ var\(--look-speed, 1\)\)/);
   });
 
-  it("breathes the glow slowly and faintly", () => {
-    const period = Number(css.match(/lkFissure calc\(([\d.]+)s/)?.[1]);
-    const body = css.match(/@keyframes lkFissure \{([\s\S]*?)\n\}/)?.[1] ?? "";
-    const peak = Math.max(...[...body.matchAll(/opacity: ([\d.]+)/g)].map((m) => Number(m[1])));
-    expect(period).toBeGreaterThanOrEqual(8);
-    expect(peak).toBeLessThanOrEqual(0.5);
+  it("moves only by transform, and rests without the light when calm, knocked out or reduced-motion", () => {
+    const body = bare.match(/@keyframes lkFissure \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    const props = [...body.matchAll(/([a-z-]+):/g)].map((m) => m[1]);
+    expect(props.length).toBeGreaterThan(1);
+    for (const p of props) expect(["transform", "opacity"]).toContain(p);
+    const rules = [...bare.matchAll(/([^{}]*data-style="fissure"[^{}]*)\{([^{}]*)\}/g)];
+    const still = rules.filter((m) => /animation: none/.test(m[2])).map((m) => m[1]).join(" ");
+    for (const s of [".app--still", ".tile--out", "::before"]) expect(still).toContain(s);
+    const dark = rules.filter((m) => /opacity: 0;/.test(m[2])).map((m) => m[1]).join(" ");
+    for (const s of [".app--still", ".tile--out"]) expect(dark).toContain(s);
+    expect(bare).toMatch(
+      /prefers-reduced-motion: reduce\) \{\s*\.look\[data-style="fissure"\][^{]*\{\s*animation: none;\s*\}\s*\.look\[data-style="fissure"\] \.tile__look span:nth-child\(n \+ 2\) \{\s*opacity: 0;/,
+    );
   });
 });
 

@@ -2502,15 +2502,15 @@ input[type="text"] {
   }
 }
 
-/* Fissure: struck stone, cracked through. An impact off to one side, straight
-   radial cracks out of it and stepped rings between them, closing off shards
-   that each tilt to the light a little differently. Every crack is a dark gap
-   with a thin lit lip; only the deepest faults, round the impact, let a faint
-   glow of the seat's highlight seep out, and only that glow moves: a slow
-   breath, blurred inside its SVG and rasterised once. One break, stretched
-   once over the tile (cropped, never tiled, so no seams). */
+/* Fissure: struck frost. Large frosted panes in near-identical tones of the
+   seat's colour, with no dark gaps: each seam is a lit hairline on one side
+   and a shadow on the other. A slow diagonal light crosses the tile every 12s
+   and catches only the pane edges (a band moved by transform, under a static
+   mask of the seams), while the panes take the faintest wash of the same
+   light. One break, stretched once over the tile (cropped, never tiled, so no
+   seams of its own). */
 .look[data-style="fissure"] {
-  background: var(--look-mottle) 0 0 / 260px 260px repeat, var(--look-stone);
+  background: var(--look-mottle) 0 0 / 260px 260px repeat, var(--look-frost);
 }
 .look[data-style="fissure"] .tile__look span {
   inset: 0;
@@ -2518,7 +2518,7 @@ input[type="text"] {
   background-size: cover;
   background-repeat: no-repeat;
 }
-/* One network, mirrored differently per seat, so neighbouring tiles do not
+/* One break, mirrored differently per seat, so neighbouring tiles do not
    wear the same crack like a sticker. Static, so it costs nothing. */
 .look[data-style="fissure"]:nth-child(4n + 2) .tile__look { scale: -1 1; }
 .look[data-style="fissure"]:nth-child(4n + 3) .tile__look { scale: 1 -1; }
@@ -2526,31 +2526,69 @@ input[type="text"] {
 .look[data-style="fissure"] .tile__look span:nth-child(1) {
   background-image: var(--look-cracks);
 }
+/* The light's path: a static mask, so only the band inside it moves. */
 .look[data-style="fissure"] .tile__look span:nth-child(2) {
-  background-image: var(--look-glow);
-  animation: lkFissure calc(9s / var(--look-speed, 1)) ease-in-out infinite;
+  -webkit-mask-image: var(--look-path);
+  -webkit-mask-size: cover;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-image: var(--look-path);
+  mask-size: cover;
+  mask-position: center;
+  mask-repeat: no-repeat;
 }
-/* Neighbouring seats breathe out of step, so the board does not pulse as one. */
-.look[data-style="fissure"]:nth-child(2n) .tile__look span:nth-child(2) { animation-delay: calc(-2.3s / var(--look-speed, 1)); }
-.look[data-style="fissure"]:nth-child(3n) .tile__look span:nth-child(2) { animation-delay: calc(-4.6s / var(--look-speed, 1)); }
+/* Three tiles wide, like Foil's band, so its slanted ends never show. */
+.look[data-style="fissure"] .tile__look span:nth-child(2)::before,
+.look[data-style="fissure"] .tile__look span:nth-child(3) {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -100%;
+  width: 300%;
+  transform: translateX(-45%);
+  animation: lkFissure calc(12s / var(--look-speed, 1)) ease-in-out infinite;
+}
+.look[data-style="fissure"] .tile__look span:nth-child(2)::before {
+  background: linear-gradient(115deg, transparent 46.5%, color-mix(in srgb, var(--look-glint) 80%, transparent) 50%, transparent 53.5%);
+}
+.look[data-style="fissure"] .tile__look span:nth-child(3) {
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    color-mix(in srgb, var(--look-glint) 14%, transparent) 50%,
+    transparent 62%
+  );
+}
 @keyframes lkFissure {
-  0%, 100% { opacity: 0.12; }
-  50% { opacity: 0.5; }
+  0% { transform: translateX(-45%); }
+  40%, 100% { transform: translateX(45%); }
 }
+/* Neighbouring seats catch the light out of step, so it never sweeps the board as one. */
+.look[data-style="fissure"]:nth-child(4n + 2) .tile__look span:nth-child(2)::before,
+.look[data-style="fissure"]:nth-child(4n + 2) .tile__look span:nth-child(3) { animation-delay: calc(-3s / var(--look-speed, 1)); }
+.look[data-style="fissure"]:nth-child(4n + 3) .tile__look span:nth-child(2)::before,
+.look[data-style="fissure"]:nth-child(4n + 3) .tile__look span:nth-child(3) { animation-delay: calc(-6s / var(--look-speed, 1)); }
+.look[data-style="fissure"]:nth-child(4n + 4) .tile__look span:nth-child(2)::before,
+.look[data-style="fissure"]:nth-child(4n + 4) .tile__look span:nth-child(3) { animation-delay: calc(-9s / var(--look-speed, 1)); }
+/* Calm: the panes stay, the light goes. */
 .app--still .look[data-style="fissure"] .tile__look span:nth-child(n),
-.tile--out.look[data-style="fissure"] .tile__look span:nth-child(2) {
+.app--still .look[data-style="fissure"] .tile__look span:nth-child(n)::before,
+.tile--out.look[data-style="fissure"] .tile__look span:nth-child(n),
+.tile--out.look[data-style="fissure"] .tile__look span:nth-child(n)::before {
   animation: none;
 }
-.app--still .look[data-style="fissure"] .tile__look span:nth-child(2),
-.tile--out.look[data-style="fissure"] .tile__look span:nth-child(2) {
-  opacity: 0.3;
+.app--still .look[data-style="fissure"] .tile__look span:nth-child(n + 2),
+.tile--out.look[data-style="fissure"] .tile__look span:nth-child(n + 2) {
+  opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .look[data-style="fissure"] .tile__look span:nth-child(n) {
+  .look[data-style="fissure"] .tile__look span:nth-child(n),
+  .look[data-style="fissure"] .tile__look span:nth-child(n)::before {
     animation: none;
   }
-  .look[data-style="fissure"] .tile__look span:nth-child(2) {
-    opacity: 0.3;
+  .look[data-style="fissure"] .tile__look span:nth-child(n + 2) {
+    opacity: 0;
   }
 }
 

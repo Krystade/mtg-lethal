@@ -70,7 +70,7 @@ export const LOOK_STYLES: LookStyle[] = [
   { id: "glitter", name: "Glitter", animated: true, layers: 4, numberHole: true },
   { id: "hearts", name: "Hearts", animated: true, layers: 7, directional: true },
   { id: "foil", name: "Foil", animated: true, layers: 1 },
-  { id: "fissure", name: "Fissure", animated: true, layers: 2 },
+  { id: "fissure", name: "Fissure", animated: true, layers: 3 },
   // Directional: a bolt comes down from the top of its owner's view.
   { id: "lightning", name: "Lightning", animated: true, layers: 3, directional: true },
   { id: "radiance", name: "Radiance", animated: true, layers: 2 },
@@ -559,33 +559,37 @@ const polyline = (pts: Pt[]) => "M" + pts.map(pt).join("L");
 const strokes = (tiers: Tier[], colour: string, width: number) =>
   tiers.map((t) => `<path d='${t.d}' stroke='${colour}' stroke-width='${(t.w * width).toFixed(2)}'/>`).join("");
 
-/** Fissure's fracture lives in a square of this many units, cropped to the tile. */
+/** Fissure's break lives in a square of this many units, cropped to the tile. */
 const CRACK_BOX = 400;
 
 /**
- * Struck glass: an impact off to one side, straight radial cracks out of it,
- * and rings stepping across between neighbouring radials, each step bent once
- * at a sharp angle. The cracks meet and close off shards, which are returned
- * too so each can catch the light a little differently.
+ * Struck frost: radials out of a point off to one side, one of them dead
+ * straight, and rings stepping across between neighbouring radials, each step
+ * bent once at a sharp angle. The cracks close off large panes, returned too
+ * so each can take a faintly different tone.
  *
- * Width tiers: 0 is the radials nearest the impact, the deep faults the glow
- * seeps from; the rings and the outer radials are finer. A few outer ring
- * steps are left out, so neighbouring shards there read as one larger plate.
- * Seeded, so every device draws the same break.
+ * Width tiers: 0 is the inner radials; the outer radials and inner rings are
+ * finer, the outer rings finer still. About a third of the ring steps past
+ * the first are left out, so neighbouring panes there read as one larger
+ * plate. Seeded, so every device draws the same break.
  */
 export function shatter(seed: number): { tiers: Tier[]; shards: { at: Pt[]; tone: number }[] } {
   const rand = seeded(seed);
   const B = CRACK_BOX;
-  const c: Pt = [B * 0.62, B * 0.25];
-  const N = 13;
-  const radii = [10, 26, 50, 84, 132, 196, 290, 420];
+  const c: Pt = [B * 0.6, B * 0.3];
+  const N = 9;
+  const radii = [0, 56, 120, 220, 360, 520];
+  const straightAt = 2.2;
   const tiers = ["", "", ""];
   const seg = (a: Pt, b: Pt, tier: number) => (tiers[tier] += `M${pt(a)}L${pt(b)}`);
   const angles = Array.from({ length: N }, (_, i) => ((i + 0.3 + rand() * 0.4) / N) * Math.PI * 2);
+  const off = (a: number) => Math.abs(Math.atan2(Math.sin(a - straightAt), Math.cos(a - straightAt)));
+  const straight = angles.reduce((best, a, i) => (off(a) < off(angles[best]) ? i : best), 0);
+  angles[straight] = straightAt;
   // P[i][k]: where radial i meets ring k. A radial kinks a little at each ring.
-  const P: Pt[][] = angles.map((a0) =>
+  const P: Pt[][] = angles.map((a0, i) =>
     radii.map((r, k) => {
-      const a = a0 + (k === 0 ? 0 : (rand() - 0.5) * 0.12);
+      const a = a0 + (k === 0 || i === straight ? 0 : (rand() - 0.5) * 0.14);
       const rr = r * (0.82 + rand() * 0.36);
       return [c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr] as Pt;
     }),
@@ -593,7 +597,7 @@ export function shatter(seed: number): { tiers: Tier[]; shards: { at: Pt[]; tone
   const shards: { at: Pt[]; tone: number }[] = [];
   for (let i = 0; i < N; i++) {
     const j = (i + 1) % N;
-    for (let k = 1; k < radii.length; k++) seg(P[i][k - 1], P[i][k], k < 4 ? 0 : 1);
+    for (let k = 1; k < radii.length; k++) seg(P[i][k - 1], P[i][k], k < 3 ? 0 : 1);
     let tone = 0;
     let inner: Pt | null = null;
     let innerMissing = false;
@@ -605,12 +609,12 @@ export function shatter(seed: number): { tiers: Tier[]; shards: { at: Pt[]; tone
         (a[0] + b[0]) / 2 + (c[0] - (a[0] + b[0]) / 2) * (0.04 + rand() * 0.1),
         (a[1] + b[1]) / 2 + (c[1] - (a[1] + b[1]) / 2) * (0.04 + rand() * 0.1),
       ];
-      const missing = k > 2 && rand() < 0.3;
+      const missing = k > 1 && rand() < 0.35;
       if (!missing) {
         seg(a, m, k < 3 ? 1 : 2);
         seg(m, b, k < 3 ? 1 : 2);
       }
-      // Past a missing step the shard is the same plate as the one inside it.
+      // Past a missing step the pane is the same plate as the one inside it.
       if (!innerMissing) tone = Math.floor(rand() * 3);
       shards.push({ at: [P[i][k - 1], a, m, b, P[j][k - 1], ...(inner ? [inner] : [])], tone });
       inner = m;
@@ -620,65 +624,62 @@ export function shatter(seed: number): { tiers: Tier[]; shards: { at: Pt[]; tone
   return { tiers: [1, 0.6, 0.34].map((w, i) => ({ d: tiers[i], w })), shards };
 }
 
-const SHATTER = shatter(5);
+const SHATTER = shatter(11);
 
 /** Fissure's colours, every one inside the contrast clamp. */
 export interface FissureInks {
-  stone: string;
-  /** The crack itself: a dark gap. */
+  /** The frost: the seat's colour, a small step toward stone. */
+  ground: string;
+  /** The shadow along one side of every seam: the ground in shade, never black. */
   gap: string;
-  /** The thin lit edge along one lip of every crack. */
-  bevel: string;
-  glow: string;
-  /** Shards tilt: a shadowed one, a darker one, one catching a little light. */
+  /** The lit hairline along the other side. */
+  lip: string;
+  /** The light that crosses the tile. */
+  glint: string;
+  /** Panes tilt: a shadowed one, a darker one, one catching a little light. */
   tones: string[];
 }
 
 export function fissureInks(base: string, lo: string, hi: string): FissureInks {
-  const deep = stoneFor(base);
-  // Under white ink the stone is as deep as it goes; under black ink (gold)
-  // it stops a step short of the bar, so a crack can still be cut darker.
-  const stone = textOn(base) === "#ffffff" ? deep : withinInk(mixOklab(base, deep, 0.55), base);
+  const ground = withinInk(mixOklab(base, stoneFor(base), 0.12), base);
+  const glint = reachToward(ground, "#ffffff", base);
   return {
-    stone,
-    gap: withinInk(mixOklab(stone, "#000000", 0.6), base),
-    bevel: reachToward(stone, mixOklab(hi, "#ffffff", 0.55), base),
-    glow: hi,
+    ground,
+    gap: withinInk(mixOklab(mixOklab(ground, lo, 0.5), "#000000", 0.2), base),
+    lip: mixOklab(ground, reachToward(ground, mixOklab(hi, "#ffffff", 0.4), base), 0.65),
+    glint,
     tones: [
-      withinInk(mixOklab(stone, lo, 0.45), base),
-      withinInk(mixOklab(stone, "#000000", 0.18), base),
-      reachToward(stone, mixOklab(stone, hi, 0.22), base),
+      withinInk(mixOklab(ground, lo, 0.3), base),
+      withinInk(mixOklab(ground, "#000000", 0.08), base),
+      mixOklab(ground, glint, 0.18),
     ],
   };
 }
 
 /**
- * Fissure's two images. The break: shards in faintly different tones, then
- * each crack as a dark gap with a thin lit edge on its lower-right lip (light
- * from the top left falls on the far wall of a groove). The glow: only the
- * deep faults, stroked wide and blurred inside the SVG so the blur is
- * rasterised once with the image -- never a live CSS filter.
+ * Fissure's two images. `cracks`: the panes in their tones, each seam a lit
+ * hairline nudged to one side and a shadow nudged to the other, with nothing
+ * drawn in the seam itself, so there is no dark gap. `path`: every seam as a
+ * wide stroke, the mask that lets the travelling light show only on pane edges.
  */
-export function fissureDataUris(inks: FissureInks): { cracks: string; glow: string } {
-  const key = ["fissure", inks.gap, inks.bevel, inks.glow, ...inks.tones].join("|");
+export function fissureDataUris(inks: FissureInks): { cracks: string; path: string } {
+  const key = ["fissure", inks.gap, inks.lip, ...inks.tones].join("|");
   const hit = baked.get(key);
   if (hit) return JSON.parse(hit);
   const B = CRACK_BOX;
   const head = `<svg xmlns='http://www.w3.org/2000/svg' width='${B}' height='${B}' viewBox='0 0 ${B} ${B}'>`;
-  const g = `fill='none' stroke-linecap='round' stroke-linejoin='miter'`;
+  const g = `fill='none' stroke-linecap='round' stroke-linejoin='round'`;
   const { tiers, shards } = SHATTER;
   const slabs = shards
-    .map((s) => `<path d='${polyline(s.at)}Z' fill='${inks.tones[s.tone]}' fill-opacity='0.5'/>`)
+    .map((s) => `<path d='${polyline(s.at)}Z' fill='${inks.tones[s.tone]}' fill-opacity='0.55'/>`)
     .join("");
   const cracks =
     head +
     slabs +
-    `<g ${g}><g transform='translate(1.1 1.1)'>${strokes(tiers, inks.bevel, 2.2)}</g>${strokes(tiers, inks.gap, 3.6)}</g></svg>`;
-  const halo =
-    head +
-    `<filter id='b' x='-10%' y='-10%' width='120%' height='120%'><feGaussianBlur stdDeviation='4'/></filter>` +
-    `<g ${g} filter='url(#b)'>${strokes(tiers.slice(0, 1), inks.glow, 7)}</g></svg>`;
-  const art = { cracks: svgUrl(cracks), glow: svgUrl(halo) };
+    `<g ${g}><g transform='translate(0.7 0.7)' stroke-opacity='0.7'>${strokes(tiers, inks.lip, 1.1)}</g>` +
+    `<g transform='translate(-0.5 -0.5)' stroke-opacity='0.45'>${strokes(tiers, inks.gap, 1.1)}</g></g></svg>`;
+  const path = head + `<g ${g}>${strokes(tiers, "#000", 2.6)}</g></svg>`;
+  const art = { cracks: svgUrl(cracks), path: svgUrl(path) };
   bake(key, JSON.stringify(art));
   return art;
 }
@@ -1396,12 +1397,13 @@ function build(
   if (style.id === "fissure") {
     const inks = fissureInks(base, lo, hi);
     const art = fissureDataUris(inks);
-    vars["--look-stone"] = inks.stone;
-    // Soft mottling in the shadow colour, so the stone is not a flat fill.
+    vars["--look-frost"] = inks.ground;
+    // Soft mottling in the shadow colour, so the frost is not a flat fill.
     vars["--look-mottle"] = grainDataUri(lo, 0.5, 13, 260, { frequency: 0.03, octaves: 4, k: 1.3 });
     vars["--look-cracks"] = art.cracks;
-    vars["--look-glow"] = art.glow;
-    extra.push(inks.stone, inks.gap, inks.bevel, ...inks.tones);
+    vars["--look-path"] = art.path;
+    vars["--look-glint"] = inks.glint;
+    extra.push(inks.ground, inks.gap, inks.lip, inks.glint, ...inks.tones);
   }
   if (style.id === "lightning") {
     const inks = lightningInks(base, lo, hi);
