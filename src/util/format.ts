@@ -1,9 +1,10 @@
-/** Format a whole number of seconds as m:ss (or mm:ss for >= 10 minutes). */
+/** Format seconds as m:ss (or mm:ss for >= 10 minutes); overtime shows as -m:ss. */
 export function formatClock(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds));
+  const neg = totalSeconds < 0;
+  const s = neg ? Math.ceil(-totalSeconds) : Math.floor(totalSeconds);
   const minutes = Math.floor(s / 60);
   const seconds = s % 60;
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+  return `${neg ? "-" : ""}${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
 /** Format total game time as mm:ss, or h:mm:ss once it passes an hour. */

@@ -75,17 +75,17 @@ export function advanceTurn(
 }
 
 /**
- * Apply one tick of elapsed seconds to the active countdown. Stops at 0 and
- * flags expiry (no auto-advance). Returns an unchanged turn if not running.
+ * Apply one tick of elapsed seconds to the active countdown. Past 0 it keeps
+ * counting into overtime (negative) and flags expiry (no auto-advance).
+ * Returns an unchanged turn if not running.
  */
 export function tickTurn(turn: TurnState, deltaSec: number): TurnState {
   if (!turn.running) return turn;
-  const remainingSec = Math.max(0, turn.remainingSec - deltaSec);
+  const remainingSec = turn.remainingSec - deltaSec;
   const expired = remainingSec <= 0;
   return {
     ...turn,
     remainingSec,
-    running: expired ? false : turn.running,
     expired: expired || turn.expired,
   };
 }

@@ -6,6 +6,9 @@ describe("format", () => {
     expect(formatClock(0)).toBe("0:00");
     expect(formatClock(65)).toBe("1:05");
     expect(formatClock(600)).toBe("10:00");
+    expect(formatClock(-5)).toBe("-0:05");
+    expect(formatClock(-65)).toBe("-1:05");
+    expect(formatClock(-0.3)).toBe("-0:01");
   });
 
   it("formatGameClock is mm:ss and rolls to h:mm:ss past an hour", () => {

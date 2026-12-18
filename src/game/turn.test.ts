@@ -133,11 +133,12 @@ describe("tickTurn", () => {
     expect(tickTurn(baseTurn, 5).remainingSec).toBe(115);
   });
 
-  it("stops and flags expiry at zero, no negative", () => {
+  it("flags expiry at zero and keeps counting into the negative", () => {
     const t = tickTurn({ ...baseTurn, remainingSec: 3 }, 5);
-    expect(t.remainingSec).toBe(0);
+    expect(t.remainingSec).toBe(-2);
     expect(t.expired).toBe(true);
-    expect(t.running).toBe(false);
+    expect(t.running).toBe(true);
+    expect(tickTurn(t, 4).remainingSec).toBe(-6);
   });
 
   it("does nothing when paused", () => {
