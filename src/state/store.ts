@@ -223,6 +223,8 @@ export interface StoreState {
 
   // life & counters
   adjustLife: (playerId: string, delta: number) => void;
+  /** Reverse one log entry and remove it, so it can never be undone twice. */
+  undoLogEntry: (n: number) => void;
   setLife: (playerId: string, value: number) => void;
   adjustCounter: (playerId: string, key: CounterKey, delta: number) => void;
   bumpTax: (playerId: string, direction: 1 | -1) => void;
@@ -479,6 +481,24 @@ export const useStore = create<StoreState>()(
             })),
           },
         })),
+
+      undoLogEntry: (n) =>
+        set((s) => {
+          const e = s.game.log.find((x) => x.n === n);
+          if (!e || e.kind === "sticker") return {};
+          const players = updatePlayer(s.game.players, e.playerId, (p) => {
+            if (e.kind === "life") return { ...p, life: applyLifeDelta(p.life, -e.delta) };
+            if (e.kind === "poison")
+              return { ...p, counters: { ...p.counters, poison: clampCounter(p.counters.poison - e.delta) } };
+            if (e.kind === "cmdr" && e.from) {
+              const v = clampCounter((p.commanderDamage[e.from] ?? 0) - e.delta);
+              return { ...p, commanderDamage: { ...p.commanderDamage, [e.from]: v } };
+            }
+            return p;
+          });
+          // Setting log ourselves tells finishGame not to diff this as a new change.
+          return { game: { ...s.game, players, log: s.game.log.filter((x) => x.n !== n) } };
+        }),
 
       setLife: (playerId, value) => {
         if (!Number.isFinite(value)) return; // ignore NaN / bad input

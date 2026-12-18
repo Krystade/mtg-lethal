@@ -128,3 +128,25 @@ describe("saved groups", () => {
     expect(s().game.players).toHaveLength(4);
   });
 });
+
+describe("undo from the log", () => {
+  it("reverses an old entry once and removes it, so a second tap can't apply it again", () => {
+    s().adjustLife("p1", -7);
+    vi.advanceTimersByTime(20_000);
+    const n = log()[0].n;
+    s().undoLogEntry(n);
+    s().undoLogEntry(n);
+    expect(s().game.players[1].life).toBe(40);
+    expect(log()).toEqual([]);
+  });
+
+  it("reverses commander damage and poison too", () => {
+    s().adjustCommanderDamage("p2", "p0", 5);
+    s().adjustCounter("p3", "poison", 2);
+    vi.advanceTimersByTime(20_000);
+    for (const e of [...log()]) s().undoLogEntry(e.n);
+    expect(s().game.players[2].commanderDamage.p0).toBe(0);
+    expect(s().game.players[3].counters.poison).toBe(0);
+    expect(log()).toEqual([]);
+  });
+});

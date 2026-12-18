@@ -14,18 +14,12 @@ const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 export function LogPanel({ onClose }: { onClose: () => void }) {
   const log = useStore((s) => s.game.log);
   const players = useStore((s) => s.game.players);
-  const adjustLife = useStore((s) => s.adjustLife);
-  const adjustCommanderDamage = useStore((s) => s.adjustCommanderDamage);
-  const adjustCounter = useStore((s) => s.adjustCounter);
+  const undoLogEntry = useStore((s) => s.undoLogEntry);
 
   const who = (id?: string) => players.find((p) => p.id === id);
   const name = (id?: string) => who(id)?.name ?? "—";
 
-  const undo = (e: LogEntry) => {
-    if (e.kind === "life") adjustLife(e.playerId, -e.delta);
-    else if (e.kind === "cmdr" && e.from) adjustCommanderDamage(e.playerId, e.from, -e.delta);
-    else if (e.kind === "poison") adjustCounter(e.playerId, "poison", -e.delta);
-  };
+  const undo = (e: LogEntry) => undoLogEntry(e.n);
 
   const describe = (e: LogEntry) => {
     switch (e.kind) {
