@@ -40,6 +40,14 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* iOS ignores body-level user-select on long-press; forbid it everywhere
+   except fields where typing needs a caret. */
+*:not(input):not(textarea):not([contenteditable="true"]) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 button {
   font-family: inherit;
   cursor: pointer;
