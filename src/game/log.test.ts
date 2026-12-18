@@ -34,12 +34,12 @@ describe("game log", () => {
     expect(log()).toEqual([]);
   });
 
-  it("tells commander damage as one hit, not a hit plus a life loss", () => {
+  it("logs commander damage as its own counter, leaving life alone", () => {
     s().adjustCommanderDamage("p2", "p0", 6);
     expect(log()).toEqual([
       expect.objectContaining({ kind: "cmdr", playerId: "p2", from: "p0", delta: 6, value: 6 }),
     ]);
-    expect(s().game.players[2].life).toBe(34);
+    expect(s().game.players[2].life).toBe(40);
   });
 
   it("records poison and who a sticker went to", () => {

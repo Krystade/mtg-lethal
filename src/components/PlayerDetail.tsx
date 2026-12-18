@@ -257,7 +257,7 @@ export function PlayerDetail({
             <section className="panel__section">
               <h3>Commander damage taken</h3>
               <p className="panel__note">
-                Adjusting also changes life. {COMMANDER_DAMAGE_LETHAL} from one
+                Separate from life. {COMMANDER_DAMAGE_LETHAL} from one
                 commander is lethal.
               </p>
               {others.map((o) => {

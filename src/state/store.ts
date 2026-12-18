@@ -571,7 +571,7 @@ export const useStore = create<StoreState>()(
           },
         })),
 
-      // Taking commander damage also reduces life by the same amount.
+      // Commander damage is a standalone counter; life is tracked separately.
       adjustCommanderDamage: (playerId, fromId, delta) =>
         set((s) => ({
           game: {
@@ -579,11 +579,9 @@ export const useStore = create<StoreState>()(
             players: updatePlayer(s.game.players, playerId, (p) => {
               const current = p.commanderDamage[fromId] ?? 0;
               const nextVal = clampCounter(current + delta);
-              const appliedDelta = nextVal - current;
               return {
                 ...pin(p, `cmdr:${fromId}`),
                 commanderDamage: { ...p.commanderDamage, [fromId]: nextVal },
-                life: applyLifeDelta(p.life, -appliedDelta),
               };
             }),
           },

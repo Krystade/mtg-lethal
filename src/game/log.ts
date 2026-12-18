@@ -23,15 +23,12 @@ export function diffGame(prev: GameState, next: GameState): Change[] {
     const before = prev.players.find((x) => x.id === p.id);
     if (!before) continue;
 
-    let cmdrTotal = 0;
     for (const [from, value] of Object.entries(p.commanderDamage)) {
       const delta = value - (before.commanderDamage[from] ?? 0);
       if (delta === 0) continue;
-      cmdrTotal += delta;
       out.push({ kind: "cmdr", playerId: p.id, delta, value, from });
     }
-    // Life moved by commander damage is already told by the cmdr entry.
-    const lifeDelta = p.life - before.life + cmdrTotal;
+    const lifeDelta = p.life - before.life;
     if (lifeDelta !== 0) {
       out.push({ kind: "life", playerId: p.id, delta: lifeDelta, value: p.life });
     }
