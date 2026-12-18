@@ -26,6 +26,7 @@ const ICONS = {
   heart:
     '<path d="M12 19.5s-7.5-4.6-7.5-10.1A4.1 4.1 0 0 1 12 7a4.1 4.1 0 0 1 7.5 2.4c0 5.5-7.5 10.1-7.5 10.1z"/>',
   newgame: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M12 8.75v6.5M8.75 12h6.5"/>',
+  recap: '<path d="M5 19.5V11M10 19.5V5M15 19.5v-6M20 19.5V8.5"/>',
   back: '<path d="M14.5 6 8.5 12l6 6"/>',
   x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke-width="2.4"/>',
 } as const;

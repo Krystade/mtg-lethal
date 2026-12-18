@@ -981,6 +981,29 @@ input {
   font-size: 17px;
   font-weight: 600;
 }
+.cmenu__passrow {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+.cmenu__passrow .cmenu__pass {
+  flex: 1 1 auto;
+}
+.cmenu__recap {
+  flex: none;
+  height: 48px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 14px;
+  background: var(--row);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
 .cmenu__grid {
   flex: 1 1 auto;
   min-height: 0;
@@ -5238,3 +5261,98 @@ input[type="text"] {
 }
 .ge-tile .fe-badge--del { top: 8px; left: 8px; }
 .ge-tile .fe-badge--rot { top: auto; bottom: 8px; right: 8px; }
+
+/* Game recap: each player's own stats, drawn inside their (rotated) tile. */
+.recap {
+  position: absolute;
+  inset: 6%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  padding: 0.6em;
+  border: none;
+  border-radius: 14px;
+  background: #0d0d0f;
+  color: #fff;
+  font-family: inherit;
+  font-size: clamp(10px, min(calc(var(--lw, 100cqw) * 0.058), calc(var(--lh, 100cqh) * 0.075)), 18px);
+  text-align: center;
+  overflow: hidden;
+}
+/* The recap covers the tile; its controls would only poke through it. */
+.tile--recap .tile__pill,
+.tile--recap .tile__more,
+.tile--recap .tile__seat,
+.tile--recap .tile__adj,
+.tile--recap .tile__life {
+  visibility: hidden;
+}
+.recap__name {
+  line-height: 1.25;
+  flex: none;
+  font-weight: 800;
+  font-size: 1.3em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recap__row {
+  display: flex;
+  gap: 1.1em;
+  color: #c8c8cc;
+  font-size: 0.85em;
+}
+.recap__stat b {
+  display: block;
+  color: #fff;
+  font-size: 1.45em;
+  font-variant-numeric: tabular-nums;
+}
+.recap__stat--heal b {
+  color: #6fe39a;
+}
+.recap__label {
+  color: #9a9a9d;
+  font-size: 0.75em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 0.2em;
+}
+.recap__hits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35em 0.9em;
+  max-width: 100%;
+}
+.recap__hit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  font-size: 0.9em;
+  min-width: 0;
+}
+.recap__hit i {
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  flex: none;
+}
+.recap__self {
+  background: #6b6b70;
+}
+.recap__who {
+  color: #c8c8cc;
+  max-width: 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recap__hit b {
+  font-variant-numeric: tabular-nums;
+  color: #ff8a7a;
+}

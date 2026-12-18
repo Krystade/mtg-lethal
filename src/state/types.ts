@@ -174,6 +174,14 @@ export interface GameState {
   stickers: StickerHold[];
   /** What happened this game, oldest first. */
   log: LogEntry[];
+  /** Who became the active player when (game clock); the recap's turn history. */
+  turns: TurnMark[];
+}
+
+export interface TurnMark {
+  playerId: string;
+  /** Game clock when their turn began, seconds. */
+  at: number;
 }
 
 export type StickerId = "monarch" | "initiative" | "blessing" | "ring";
@@ -203,6 +211,8 @@ export interface LogEntry {
   /** Commander damage source, or the sticker's previous holder. */
   from?: string;
   sticker?: StickerId;
+  /** Whose turn it was (the active player); missing on entries from older builds. */
+  by?: string;
   turn: number;
   /** Game clock at the time, seconds. */
   at: number;

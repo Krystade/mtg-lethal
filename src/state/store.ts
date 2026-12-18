@@ -33,6 +33,7 @@ import { layoutCoversSeats } from "../layout/validate";
 import { uid } from "../util/id";
 import { isBetter } from "../game/arcade/bests";
 import { appendLog, diffGame, sanitizeLog } from "../game/log";
+import { sanitizeTurns, trackTurns } from "../game/recap";
 import { giveSticker, localSpot, placeSticker, remapStickers, sanitizeStickers, tileSpot } from "../game/stickers";
 import { gapFree } from "../layout/table";
 import { sameGrid } from "../layout/arrange";
@@ -158,6 +159,7 @@ function newGameState(
     gameTimerRunning: true,
     stickers: [],
     log: [],
+    turns: [{ playerId: players[0].id, at: 0 }],
   };
 }
 
@@ -172,7 +174,9 @@ function finishGame(prev: GameState, next: GameState): GameState {
   const stickers = next.stickers.every((st) => seats.has(st.holder))
     ? next.stickers
     : next.stickers.filter((st) => seats.has(st.holder));
-  const settled = stickers === next.stickers ? next : { ...next, stickers };
+  const withStickers = stickers === next.stickers ? next : { ...next, stickers };
+  const turns = trackTurns(prev, withStickers);
+  const settled = turns === withStickers.turns ? withStickers : { ...withStickers, turns };
   if (settled.log !== prev.log) return settled;
   const changes = diffGame(prev, settled);
   if (changes.length === 0) return settled;
@@ -182,6 +186,7 @@ function finishGame(prev: GameState, next: GameState): GameState {
       turn: settled.turn.turnNumber,
       at: settled.gameElapsedSec,
       now: Date.now(),
+      by: prev.turn.activePlayerId,
     }),
   };
 }
@@ -459,6 +464,7 @@ export const useStore = create<StoreState>()(
               gameTimerRunning: true,
               stickers: [],
               log: [],
+              turns: [{ playerId: players[0].id, at: 0 }],
             },
           };
         }),
@@ -921,7 +927,16 @@ export const useStore = create<StoreState>()(
               if (from) next.from = from;
               else delete next.from;
             }
+            if (e.by !== undefined) {
+              const by = idMap.get(e.by);
+              if (by) next.by = by;
+              else delete next.by;
+            }
             return [next];
+          });
+          const turns = s.game.turns.flatMap((m) => {
+            const to = idMap.get(m.playerId);
+            return to ? [{ ...m, playerId: to }] : [];
           });
           const active = idMap.get(s.game.turn.activePlayerId) ?? ids[0];
           return {
@@ -931,6 +946,7 @@ export const useStore = create<StoreState>()(
               layout,
               stickers,
               log,
+              turns,
               turn: { ...s.game.turn, activePlayerId: active },
             },
           };
@@ -1009,14 +1025,19 @@ export const useStore = create<StoreState>()(
         const ids = new Set(players.map((pl) => pl.id));
         // A freeform layout whose cells are damaged falls back to its grid.
         const layout = layoutOk ? sanitizeFreeform(rawGame.layout) : defaultLayoutFor(players.length);
+        const turn = ids.has(rawGame.turn.activePlayerId)
+          ? rawGame.turn
+          : { ...rawGame.turn, activePlayerId: players[0]?.id ?? "p0" };
         const game = {
           ...rawGame,
           stickers: sanitizeStickers(rawGame.stickers, ids, layout),
           log: sanitizeLog(rawGame.log),
+          // A game saved before the recap existed starts its history now.
+          turns: ((t) => (t && t.length ? t : [{ playerId: turn.activePlayerId, at: rawGame.gameElapsedSec }]))(
+            p.game ? sanitizeTurns(p.game.turns, ids) : null,
+          ),
           layout,
-          turn: ids.has(rawGame.turn.activePlayerId)
-            ? rawGame.turn
-            : { ...rawGame.turn, activePlayerId: players[0]?.id ?? "p0" },
+          turn,
         };
         return {
           ...current,

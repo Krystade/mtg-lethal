@@ -56,14 +56,14 @@ const sameThing = (e: LogEntry, c: Change) =>
 export function appendLog(
   log: LogEntry[],
   changes: Change[],
-  ctx: { turn: number; at: number; now: number },
+  ctx: { turn: number; at: number; now: number; by?: string },
 ): LogEntry[] {
   if (changes.length === 0) return log;
   let next = log.slice();
   let n = next.reduce((m, e) => Math.max(m, e.n), 0);
   for (const c of changes) {
     // Only look back over the run of recent entries, not the whole game.
-    const idx = findRecent(next, c, ctx.now);
+    const idx = findRecent(next, c, ctx.now, ctx.by);
     if (idx >= 0) {
       const e = next[idx];
       const delta = e.delta + c.delta;
@@ -75,17 +75,17 @@ export function appendLog(
       continue;
     }
     n += 1;
-    next.push({ n, ...c, turn: ctx.turn, at: ctx.at, ts: ctx.now });
+    next.push({ n, ...c, ...(ctx.by ? { by: ctx.by } : {}), turn: ctx.turn, at: ctx.at, ts: ctx.now });
   }
   if (next.length > MAX_ENTRIES) next = next.slice(next.length - MAX_ENTRIES);
   return next;
 }
 
-function findRecent(log: LogEntry[], c: Change, now: number): number {
+function findRecent(log: LogEntry[], c: Change, now: number, by?: string): number {
   for (let i = log.length - 1; i >= 0; i--) {
     const e = log[i];
     if (now - e.ts > MERGE_MS) return -1;
-    if (sameThing(e, c)) return i;
+    if (sameThing(e, c) && e.by === by) return i;
   }
   return -1;
 }

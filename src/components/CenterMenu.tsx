@@ -1,3 +1,4 @@
+import { useRecapUi } from "./recapUi";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useStore } from "../state/store";
 import { formatClock, formatGameClock } from "../util/format";
@@ -41,6 +42,7 @@ export function CenterMenu({
   const gameRunning = useStore((s) => s.game.gameTimerRunning);
   const turnRunning = useStore((s) => s.game.turn.running);
   const passTurn = useStore((s) => s.passTurn);
+  const showRecap = useRecapUi((s) => s.show);
   const resetLife = useStore((s) => s.resetLife);
   const toggleGameTimer = useStore((s) => s.toggleGameTimer);
   const toggleTurnRunning = useStore((s) => s.toggleTurnRunning);
@@ -199,10 +201,16 @@ export function CenterMenu({
                     <span className="cmenu__sub">Game</span> {formatGameClock(elapsed)}
                   </span>
                 </div>
-                <button className="cmenu__pass" onClick={act(passTurn)}>
-                  <Icon name="pass" size={22} />
-                  Pass turn
-                </button>
+                <div className="cmenu__passrow">
+                  <button className="cmenu__pass" onClick={act(passTurn)}>
+                    <Icon name="pass" size={22} />
+                    Pass turn
+                  </button>
+                  <button className="cmenu__recap" onClick={act(showRecap)} aria-label="Game recap">
+                    <Icon name="recap" size={20} />
+                    Recap
+                  </button>
+                </div>
                 <div className="cmenu__grid">
                   {tile(turnRunning ? "pause" : "play", turnRunning ? "Pause turn" : "Resume turn", () =>
                     toggleTurnRunning(),
