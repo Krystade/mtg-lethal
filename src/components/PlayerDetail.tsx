@@ -26,6 +26,7 @@ interface Props {
   onClose: () => void;
   /** Start (or stop) the pass-the-time games in this player's own tile. */
   onPlayGames: () => void;
+  onHistory: () => void;
   gamesOpen: boolean;
 }
 
@@ -33,6 +34,7 @@ export function PlayerDetail({
   playerId,
   onClose,
   onPlayGames,
+  onHistory,
   gamesOpen,
 }: Props) {
   // Select the stable players array; deriving player/others via find/filter
@@ -283,6 +285,12 @@ export function PlayerDetail({
             </button>
             <button className="panel__games" onClick={() => setLookup("cards")}>
               ⚖ Card rulings
+            </button>
+          </section>
+
+          <section className="panel__section">
+            <button className="panel__games" onClick={onHistory}>
+              ↺ History
             </button>
           </section>
 

@@ -16,6 +16,7 @@ describe("PlayerDetail", () => {
         playerId="p0"
         onClose={() => {}}
         onPlayGames={() => {}}
+        onHistory={() => {}}
         gamesOpen={false}
       />),
     ).not.toThrow();

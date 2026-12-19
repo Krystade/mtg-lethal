@@ -1,3 +1,4 @@
+import { useHistoryUi } from "./components/historyUi";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useStore } from "./state/store";
 import { useTicker } from "./hooks/useTicker";
@@ -137,6 +138,10 @@ export default function App() {
             setDetailId(null);
           }}
           gamesOpen={arcadeSeats.includes(detailId)}
+          onHistory={() => {
+            useHistoryUi.getState().open(detailId);
+            setDetailId(null);
+          }}
         />
       )}
       {overlay === "newgame" && (

@@ -5356,3 +5356,106 @@ input[type="text"] {
   font-variant-numeric: tabular-nums;
   color: #ff8a7a;
 }
+
+/* Per-seat history: drawn inside the owner's (rotated) tile. */
+.tile--hist .tile__pill,
+.tile--hist .tile__more,
+.tile--hist .tile__seat,
+.tile--hist .tile__adj,
+.tile--hist .tile__life {
+  visibility: hidden;
+}
+.hist {
+  position: absolute;
+  inset: 5%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: #0d0d0f;
+  color: #fff;
+  padding: 8px 10px;
+  font-size: 15px;
+  overflow: hidden;
+}
+.hist__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  margin-bottom: 4px;
+}
+.hist__title {
+  font-weight: 800;
+  font-size: 16px;
+}
+.hist__done {
+  min-height: 36px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 10px;
+  background: #26262a;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+}
+.hist__empty {
+  margin: auto;
+  color: #8a8a8e;
+}
+.hist__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.hist__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  border-top: 1px solid #222;
+}
+.hist__bar {
+  width: 5px;
+  height: 28px;
+  border-radius: 3px;
+  flex: none;
+}
+.hist__d {
+  width: 3.1em;
+  text-align: right;
+  font-size: 1.4em;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.hist__d.is-bad {
+  color: #ff7a6b;
+}
+.hist__d.is-good {
+  color: #6fe39a;
+}
+.hist__what {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #e0e0e4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hist__what small {
+  margin-left: 8px;
+  color: #8a8a8e;
+  font-size: 12px;
+}
+.hist__undo {
+  width: 44px;
+  height: 40px;
+  flex: none;
+  border: none;
+  border-radius: 10px;
+  background: #26262a;
+  color: #fff;
+  font-size: 18px;
+}

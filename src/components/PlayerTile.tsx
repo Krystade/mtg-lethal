@@ -18,6 +18,8 @@ import { LookLayers } from "./LookLayers";
 import { useLifeFeedback } from "../hooks/useLifeFeedback";
 import { CounterSteppers } from "./CounterSteppers";
 import { RecapCard } from "./RecapCard";
+import { HistoryCard } from "./HistoryCard";
+import { useHistoryUi } from "./historyUi";
 import { useRecapUi } from "./recapUi";
 import { Digits, figureRange } from "./Digits";
 import { ArcadeTile } from "./ArcadeTile";
@@ -671,6 +673,7 @@ export function PlayerTile({
   const turn = useStore((s) => s.game.turn);
   // Last player standing (returns a stable id/null primitive — safe selector).
   const recapOpen = useRecapUi((s) => s.open);
+  const histOpen = useHistoryUi((s) => s.seats.includes(placement.playerId));
   const winnerId = useStore((s) => {
     if (s.game.players.length <= 1) return null;
     const alive = s.game.players.filter((p) => !p.eliminated);
@@ -899,7 +902,7 @@ export function PlayerTile({
     <div
       className={`tile look${cell ? " tile--poly" : ""}${player.eliminated ? " tile--out" : ""}${
         lethal ? " tile--lethal" : ""
-      }${isActive && !player.eliminated ? " tile--active" : ""}${recapOpen ? " tile--recap" : ""}`}
+      }${isActive && !player.eliminated ? " tile--active" : ""}${recapOpen ? " tile--recap" : ""}${histOpen && !recapOpen ? " tile--hist" : ""}`}
       style={tileStyle}
       data-pid={pid}
       data-seat-src={seatDrag && !seatDrag.arming ? "" : undefined}
@@ -988,6 +991,7 @@ export function PlayerTile({
         <CounterSteppers player={player} />
 
         {recapOpen && <RecapCard playerId={pid} />}
+        {histOpen && !recapOpen && <HistoryCard playerId={pid} />}
 
         {playerCount > 1 && !cell && !arcadeOpen && (!anyDrag || seatDrag) && (
           <button
